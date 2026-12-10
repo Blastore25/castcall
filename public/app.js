@@ -262,6 +262,34 @@ const copy = async (text, b) => { try { await navigator.clipboard.writeText(text
 $('pplCopy').onclick = () => copy($('pplUrl').value, $('pplCopy'));
 $('lsAll').onclick = () => playFrom(LINES, 0); $('lsStop').onclick = stopSeq; $('lsFresh').onclick = loadAll; $('lsOnly').onchange = renderListen;
 
+// ---- arranging the screen (wide screens only): the list, the script page and the recording tools can be put in any
+// order by dragging an area's ⠿ handle onto another area, and the settings bar dragged to the bottom or back to the top.
+// With the keyboard: focus a handle and press the arrow keys. The arrangement is remembered in this browser.
+const WIDE = matchMedia('(min-width: 1250px)'), COLS = { side: '19rem', stage: '1fr', tools: '26rem' };
+let LAY = { order: ['side', 'stage', 'tools'], bar: 'top' }, dragging = '';
+try { const l = JSON.parse(mem('layout')); if (l && [...l.order].sort().join() === 'side,stage,tools' && ['top', 'bottom'].includes(l.bar)) LAY = { order: l.order, bar: l.bar }; } catch (e) {}
+function arrange() {
+  const std = LAY.order.join() === 'side,stage,tools' && LAY.bar === 'top', b = document.body, mid = `"coach coach coach" auto "${LAY.order.join(' ')}" 1fr`;
+  $('layReset').hidden = std || !WIDE.matches; b.classList.toggle('barlow', WIDE.matches && LAY.bar === 'bottom');
+  b.style.gridTemplate = std || !WIDE.matches ? '' : (LAY.bar === 'top' ? `"bar bar bar" auto ${mid}` : `${mid} "bar bar bar" auto`) + ' / ' + LAY.order.map(a => COLS[a]).join(' ');
+  b.style.setProperty('--row', WIDE.matches && LAY.bar === 'bottom' ? 2 : 3);
+}
+function move(pane, to) {      // to: another area's name (swap places), or 'top' / 'bottom' for the bar
+  if (pane === 'bar') LAY.bar = to; else { const i = LAY.order.indexOf(pane), j = LAY.order.indexOf(to); if (i < 0 || j < 0) return; LAY.order[i] = to; LAY.order[j] = pane; }
+  mem('layout', JSON.stringify(LAY)); arrange();
+}
+document.querySelectorAll('.grip').forEach(g => { const pane = g.dataset.pane;
+  g.ondragstart = e => { dragging = pane; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', pane); e.dataTransfer.setDragImage($(pane), 30, 20); };
+  g.ondragend = () => { dragging = ''; document.querySelectorAll('.dropon').forEach(x => x.classList.remove('dropon')); };
+  g.onkeydown = e => { const i = LAY.order.indexOf(pane), d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (pane === 'bar' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) move('bar', e.key === 'ArrowDown' ? 'bottom' : 'top'); else if (d && LAY.order[i + d]) move(pane, LAY.order[i + d]); else return;
+    e.preventDefault(); e.stopPropagation(); g.focus(); }; });
+const dropPane = e => dragging && dragging !== 'bar' ? e.target.closest('#side, #stage, #tools') : null;
+document.addEventListener('dragover', e => { if (!dragging) return; e.preventDefault(); const t = dropPane(e); document.querySelectorAll('.dropon').forEach(x => x.classList.toggle('dropon', x === t)); if (t && t.id !== dragging) t.classList.add('dropon'); });
+document.addEventListener('drop', e => { if (!dragging) return; e.preventDefault(); const t = dropPane(e); if (dragging === 'bar') move('bar', e.clientY > innerHeight / 2 ? 'bottom' : 'top'); else if (t) move(dragging, t.id); });
+$('layReset').onclick = () => { LAY = { order: ['side', 'stage', 'tools'], bar: 'top' }; mem('layout', JSON.stringify(LAY)); arrange(); };
+WIDE.addEventListener('change', arrange); arrange();
+
 // ---- microphone: raw 48 kHz mono, with the browser's own echo, noise and gain processing switched off
 async function mics() {
   const d = (await navigator.mediaDevices.enumerateDevices()).filter(x => x.kind === 'audioinput'), was = $('mic').value || mem('mic');

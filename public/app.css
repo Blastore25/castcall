@@ -64,7 +64,7 @@ body.setup #side, body.setup main { opacity: .25; pointer-events: none; }
 
 main { grid-area: main; overflow: auto; min-width: 0; padding: 1.4rem 1.6rem 0; display: grid; gap: 1.2rem; align-content: start; justify-items: center; }
 #sideBtn { display: none; justify-self: start; }
-#tools { display: contents; }      /* one column: the tools are laid out as part of main; on wide screens they become a column of their own (below) */
+#stage, #tools { display: contents; }      /* one column: both are laid out as part of main; on wide screens they become areas of their own (below) */
 
 /* the script page: the one bright thing in the booth, set like a screenplay */
 #page { width: min(100%, 46rem); background: var(--paper); color: var(--type); font: 1rem/1.5 var(--script); border-radius: 3px; padding: 2rem clamp(1.1rem, 5vw, 3.2rem) 1.3rem;
@@ -115,12 +115,23 @@ body.recording #rec kbd { color: #fff; border-color: #fff8; }
 #takes > p { color: var(--dim); }
 #help { color: var(--dim); font-size: .87rem; } #help summary { cursor: pointer; } #help p { margin-top: .5rem; max-width: 70ch; } #help strong { color: var(--ink); }
 
-/* wide screens: the script page on the left, everything for recording beside it on the right, always in view */
+/* wide screens: three areas side by side (the list, the script page, everything for recording), each scrolling on
+   its own. app.js lets people reorder them and put the settings bar at the bottom, by rewriting body's grid-template. */
+.grip { display: none; }
 @media (min-width: 1250px) {
-  main { grid-template-columns: minmax(34rem, 46rem) minmax(20rem, 25rem); justify-content: center; justify-items: stretch; align-items: start; column-gap: 1.8rem; padding-bottom: 1.4rem; }
-  #tools { display: grid; gap: 1rem; position: sticky; top: 0; }
+  body { grid-template: "bar bar bar" auto "coach coach coach" auto "side stage tools" 1fr / 19rem 1fr 26rem; }
+  main { display: contents; }
+  #side { grid-area: side; } #stage { grid-area: stage; } #tools { grid-area: tools; }
+  #side, #stage, #tools { position: relative; min-height: 0; overflow: auto; border-right: 1px solid var(--edge); } #bar { position: relative; }
+  #stage { display: grid; justify-items: center; align-content: start; padding: 1.4rem 1.6rem; }
+  #tools { display: grid; gap: 1rem; align-content: start; padding: 1.4rem 1.2rem; }
+  body.setup #stage, body.setup #tools { opacity: .25; pointer-events: none; }
+  body.barlow #bar { border-bottom: 0; border-top: 1px solid var(--edge); }
   #console { position: static; padding: 0; box-shadow: none; } #deck { padding-bottom: 0; }
   #transport { flex-wrap: wrap; } #rec { flex: 1; min-width: 9rem; justify-content: center; } #play { margin-left: 0; flex-basis: 100%; }
+  .grip { display: block; position: absolute; top: .25rem; right: .25rem; z-index: 5; padding: 0 .35rem; font-size: 1rem; line-height: 1.4; color: var(--dim); cursor: grab; opacity: 0; transition: opacity .15s; }
+  #bar:hover > .grip, #side:hover > .grip, #stage:hover > .grip, #tools:hover > .grip, .grip:focus-visible { opacity: 1; }
+  .dropon { outline: 2px dashed var(--marker); outline-offset: -4px; }
 }
 /* phones: the list becomes a drawer, the page fills the screen, the record button stays in reach */
 @media (max-width: 820px) {
@@ -139,7 +150,7 @@ body.recording #rec kbd { color: #fff; border-color: #fff8; }
 
 /* Listen: the whole script on one long page, with a play button for every recorded line */
 body.listening #side, body.listening main, body.listening #coach, body.listening .fld { display: none; }
-#listen { grid-column: 1 / -1; grid-row: 3; overflow: auto; min-height: 0; padding: 0 1.6rem 2rem; display: grid; gap: 1rem; justify-items: center; align-content: start; }
+#listen { grid-column: 1 / -1; grid-row: var(--row, 3); overflow: auto; min-height: 0; padding: 0 1.6rem 2rem; display: grid; gap: 1rem; justify-items: center; align-content: start; }
 #lsHead, #lsPage { width: min(100%, 46rem); }
 #lsHead { display: grid; gap: .6rem; position: sticky; top: 0; z-index: 2; background: var(--booth); padding: 1.2rem 0 .7rem; box-shadow: 0 14px 14px -6px var(--booth); }
 #lsSum, #lsOwner { color: var(--dim); } #lsOwner { font-size: .87rem; } #lsWho { display: flex; gap: .5rem; flex-wrap: wrap; } #lsWho:empty, #lsMsg:empty { display: none; }
