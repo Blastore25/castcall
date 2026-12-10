@@ -50,7 +50,6 @@ async function openProject(s) {
   $('badge').textContent = (CFG.mode === 'cloud' ? 'Online: takes upload by themselves.' : 'Takes are saved on this computer.') + (CFG.admin && CFG.mode === 'cloud' ? ' Owner link: you can choose and delete anyone’s takes.' : '');
   SEEN = pmem('seen') || ''; lsLabel(); if (CFG.admin) api('everyone').then(a => { ALL = a; lsLabel(); }).catch(() => {});
   if ($('listen').hidden) setup(1); else loadAll();
-  if (CFG.me && step === 1) $('coachBtn').click();
 }
 function fillWho(keep) {
   if (CFG.me) return $('who').replaceChildren(new Option(nice(CFG.me), CFG.me));      // a personal link records under its own name only
@@ -65,7 +64,8 @@ function charList() {
   $('char').value = was;
 }
 
-// ---- first-run steps: one thing at a time, nothing else usable until it is done
+// ---- first-run steps: one thing at a time, nothing else usable until it is done. Choosing an option moves on by itself,
+// and a step whose answer is already known (remembered from last time, or fixed by a personal link) is skipped.
 const STEPS = [null,
   ['fWho', 'Who is recording?', 'Choose your name. If it is not in the list, pick “Someone else…” and type it. Your takes are filed under this name.'],
   ['fChar', 'Whose lines do you want to record?', 'Pick a character to see only their lines, or “All characters” to record anything.'],
@@ -73,18 +73,20 @@ const STEPS = [null,
   ['fTone', 'Record your room', 'Press “Record room tone” and stay completely silent for 4 seconds. This is used later to remove your room’s background noise.']];
 function setup(n) {
   step = n; document.querySelectorAll('.spot').forEach(e => e.classList.remove('spot')); $('coachErr').textContent = '';
+  if (n === 1 && who()) { chose(); return setup(2); }
+  if (n === 2 && $('char').value) { pmem('char', $('char').value); return setup(3); }
   if (n === 3 && stream) return setup(4);      // already done earlier: skip, never wait for it again
   if (n === 4 && toneDone) return setup(5);
   if (n > 4) { document.body.classList.remove('setup'); refresh().catch(fail); $('meterTxt').textContent = 'All set. Read the line, press Record, act it, press Stop.'; return; }
   document.body.classList.add('setup'); const [id, t, sub] = STEPS[n]; $(id).classList.add('spot'); $(id).scrollIntoView({ block: 'nearest' });
   if (!view.length) { $('lineTxt').textContent = 'Finish the four steps above to start recording.'; for (const i of ['slug', 'scene', 'speaker', 'direction', 'when']) $(i).textContent = ''; }
-  $('coachN').textContent = `Step ${n} of 4`; $('coachT').textContent = t; $('coachSub').textContent = sub; $('coachBtn').hidden = n > 2; coachReady();
+  $('coachN').textContent = `Step ${n} of 4`; $('coachT').textContent = t; $('coachSub').textContent = sub;
 }
-function coachReady() { $('coachBtn').disabled = step === 1 ? !who() : step === 2 ? !$('char').value : false; }
-$('coachBtn').onclick = async () => { if (step === 1) { mem('who', who()); ST = await api('state').catch(() => ST); showTone(); } if (step === 2) pmem('char', $('char').value); setup(step + 1); };
-$('who').onchange = () => { charList(); $('whoNew').hidden = $('who').value !== '+'; if ($('who').value === '+') $('whoNew').focus(); coachReady(); if (step === 1 && who()) return $('coachBtn').click(); if (step > 4 && who()) { mem('who', who()); refresh().catch(fail); } };
+async function chose() { mem('who', who()); ST = await api('state').catch(() => ST); showTone(); }      // this person's record, for the room tone they already have
+$('who').onchange = () => { charList(); $('whoNew').hidden = $('who').value !== '+'; if ($('who').value === '+') $('whoNew').focus(); if (!who()) return;
+  if (step === 1) return setup(1); if (step > 4) { mem('who', who()); refresh().catch(fail); } else chose(); };
 $('whoNew').onchange = () => { const n = slug($('whoNew').value); if (!n) return; if (![...$('who').options].some(o => o.value === n)) $('who').insertBefore(new Option(n.replaceAll('_', ' '), n), $('who').lastChild); $('who').value = n; $('whoNew').hidden = true; $('who').onchange(); };
-$('char').onchange = () => { coachReady(); if (step === 2 && $('char').value) return $('coachBtn').click(); if (step > 4) { pmem('char', $('char').value); refresh().catch(fail); } };
+$('char').onchange = () => { if (!$('char').value) return; if (step === 2) return setup(2); pmem('char', $('char').value); if (step > 4) refresh().catch(fail); };
 
 // ---- the list and the script page
 const text = l => ST.proposals[l.id] || l.line, takes = l => ST.takes[l.id] || [];
