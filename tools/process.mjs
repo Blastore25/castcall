@@ -62,7 +62,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const rec of existsSync(dir + 'recordings') ? readdirSync(dir + 'recordings').sort() : []) {
       if (!SAFE.test(rec) || (only && rec !== only)) continue;
       const rdir = `${dir}recordings/${rec}/`, ix = readJson(rdir + 'index.json'); if (!ix) continue;
-      const tone = existsSync(rdir + 'room_tone.wav') ? rdir + 'room_tone.wav' : null, out = `${dir}processed/${rec}/`; mkdirSync(out, { recursive: true });
+      const tone = existsSync(rdir + 'room_tone.wav') ? rdir + 'room_tone.wav' : null, out = `${dir}processed/${rec}/`;
+      rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });      // no files left over from lines that were since deleted or re-chosen
+      if (!tone && denoise) console.log(`${rec}: no room tone recorded, so their lines are not denoised.`);
       for (const [id, take] of Object.entries(ix.kept || {})) {
         if (!SAFE.test(id) || !TAKE.test(take) || !existsSync(rdir + 'takes/' + take)) continue;
         const t = (ix.takes[id] || []).find(x => x.take === take) || {};
@@ -87,5 +89,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     writeFileSync(fin + 'manifest.csv', rows.map(r => r.map(esc).join(',')).join('\n') + '\n');
     console.log(`${rows.length - 1} of ${lines.length} lines are in ${fin} (see manifest.csv).`);
   }
-  console.log(`${done.length} takes processed.`);
+  console.log(`${done.length} takes processed.` + (only ? ` final/ was not rebuilt: run without --recorder for that.` : ''));
 }

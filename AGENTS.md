@@ -27,12 +27,13 @@ game-ready audio. There is one code base: `lib/core.mjs` serves both versions.
   project to a public repository unless they ask.
 - **Voices need consent.** Do not run `tools/convert-voice.mjs`, or clone or imitate any voice, unless the user
   confirms the three points at the top of that file. Never target a real person's voice without written permission.
-- **Recorded takes are never edited.** Everything derived from them goes under `processed/`.
+- **Recorded takes are never edited.** All audio made from them goes under `processed/`.
 - Do not weaken the checks in `lib/core.mjs`, the Content Security Policy in `public/index.html`, or `.gitignore`.
 
 ## 1. Requirements
 
-- Node.js 20 or newer (`node --version`). No packages are needed to record locally.
+- Node.js 20 or newer (`node --version`). Nothing to install: the recorder and every script in `tools/` run from a
+  fresh clone without `npm install` (that is only needed by Vercel, which does it itself).
 - ffmpeg, only for `tools/process.mjs` and `tools/convert-voice.mjs` (`ffmpeg -version`).
 - A Chromium-based browser, Firefox or Safari with a microphone.
 
@@ -47,7 +48,7 @@ A list with one object per line, in the order the lines happen in the game.
 
 | Field | Required | What it is |
 |---|---|---|
-| `id` | yes | Unique, 1-40 characters of `A-Z a-z 0-9 _`. **Use the id or asset name the game already uses for the line** so the audio drops straight in. |
+| `id` | yes | Unique, 1-40 characters of `A-Z a-z 0-9 _`, case-sensitive. It becomes the file name of the audio. **Use the id or asset name the game already uses for the line** so the audio drops straight in. Where the game has none, make one as `<character>_<section>_<number>` (`guard_ch1_01`) in the style of the ids the game does have. |
 | `character` | yes | The speaker's name as the cast should see it. Lines are grouped by this. |
 | `line` | yes | The words to say. |
 | `section` | no | A heading that groups lines: a level, quest, chapter or scene name. |
@@ -79,7 +80,7 @@ A list with one object per line, in the order the lines happen in the game.
 ```
 
 - `cast`: the names offered under "Recording as" (letters, digits, `_`; anyone can add their own name on the page).
-- `suggest`: which cast member each character was written for. That person sees the character first, and when two
+- `suggest`: which cast member each character was written for. The key must be the `character` text of `lines.json`, exactly. That person sees the character first, and when two
   people record the same line, theirs is the one used. Every name must be in `cast`.
 - `theme`: optional. `accent` is the highlighter and button colour, `background` the booth colour. Use the game's
   own colours; pick an accent that is clearly visible on the background. The script page itself stays paper-white.
@@ -91,11 +92,17 @@ A list with one object per line, in the order the lines happen in the game.
   `--map line=EnglishText,character=NPC,section=Quest`. Then add `scene` and `direction` by hand where the source has none.
 - **Anything else** (a screenplay, a design document, dialogue in code, engine assets such as dialogue trees or
   string tables): read it and write `lines.json` yourself, usually with a short throwaway script. Keep the game's
-  own ids. Do not invent lines: every `line` must come from the source.
+  own ids. Do not invent or reword lines: every `line` must be the source's words. Stage directions written next to
+  a line ("(whispering)") go into `direction`, not into `line`.
+- **Lines with no place in the story** (combat shouts, pickups, idle chatter) go after the story lines, in their own
+  `section` per kind ("Hurt", "Low health"), so an actor records all variations of one in a row.
 - **Add context.** The recorder is much better when each line says what is going on. Take `scene` and `when` from
-  the game: the level, the trigger, the event that plays the line. Ask the user for direction notes on the important lines.
+  the game: the level, the trigger, the event that plays the line. You may write `scene` and `when` in your own words
+  from what the game's files show; never guess at story the files do not contain. Ask the user for direction notes on
+  the important lines.
 - Always finish with `node tools/check.mjs my-game` and fix everything it reports. Then tell the user how many
-  lines and characters you found and ask whether that matches what they expect.
+  lines and characters you found, which ids you made up and which context you wrote yourself, and ask whether it
+  matches what they expect.
 
 ### If the game has no script yet
 
@@ -109,10 +116,13 @@ A list with one object per line, in the order the lines happen in the game.
 ## 3. Run it locally
 
 ```bash
-node server.mjs          # then open http://localhost:8765
+node server.mjs          # then open http://localhost:8765   (another port: node server.mjs 9000)
 ```
 
-Open the page yourself and check the project appears and the first line shows before you tell the user it works.
+Check it before you tell the user it works. With a browser tool: open the page and see that the project's name is
+at the top (the first line appears only after the four setup steps, which need a microphone). Without one:
+`curl 'http://localhost:8765/api/index?op=open&project=my-game'` must return the project and its lines.
+The page talks to that one address, `/api/index?op=...`; `lib/core.mjs` is the full list of what it accepts.
 Takes are saved under `projects/<slug>/recordings/<Name>/takes/`. The server listens on this computer only. To let
 other people record, use the online version: browsers refuse the microphone on plain `http://` addresses.
 
@@ -149,12 +159,21 @@ node tools/process.mjs my-game     # cleans, trims and levels every chosen take 
 node tools/report.mjs my-game      # lists lines the cast worded differently from the script
 ```
 
-- `projects/my-game/processed/final/<id>.wav` is one file per line (48 kHz, mono, 16-bit, about -16 LUFS), and
-  `final/manifest.csv` says who recorded each, how long it is and the exact words spoken.
+- `projects/my-game/processed/<Name>/<id>.wav` is each person's chosen take of each line, processed (48 kHz, mono,
+  16-bit, about -16 LUFS).
+- `processed/final/<id>.wav` is one file per line, and `final/manifest.csv` says who recorded each, how long it is
+  and the exact words spoken. When several people recorded a line, `final/` takes the one from the person in
+  `suggest`, otherwise the most recent.
+- Room noise is removed using each person's own room tone. Someone who recorded none is processed without it, and
+  the script says so: ask them to record one and run it again.
+- `projects/my-game/wording-changes.md` is the report of changed wording.
 - Options: `--lufs -18` for a different loudness, `--denoise off|6|12|20`, `--recorder Maria` for one person,
-  `--radio light|medium|heavy` to also write `<id>_radio.wav` with a two-way-radio sound.
+  `--radio light|medium|heavy` to also write `<id>_radio.wav` with a two-way-radio sound. `--recorder` does not
+  rebuild `final/`.
 - **Put the files into the game** the way the game expects: copy or convert them into its audio folder under the
-  names its code looks up, and import them in the engine if it has an import step. Keep the ids as the link.
+  names its code looks up, and import them in the engine if it has an import step (Godot and Unity import on the
+  next editor start; Unreal needs the files imported as sound assets). Keep the ids as the link. If the game has
+  no code yet that plays a line, say so rather than guessing where it should load from.
 - **Wording changes:** read `wording-changes.md` with the user. Where they keep an actor's wording, update the
   game's text and subtitles to match what is actually said.
 

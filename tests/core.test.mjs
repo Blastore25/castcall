@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { make, validateLines, validateProject } from '../lib/core.mjs';
 import { fsStore } from '../lib/fs-store.mjs';
 import { wav, LINES, PROJECT, tmpProjects, memStore, hash } from './helpers.mjs';
@@ -46,6 +46,7 @@ test('bad requests are refused', async () => {
   assert.equal((await call('state', { project: 'game', recorder: '../x' })).status, 400);
   assert.equal((await call('save', { ...G, id: 'NOT_A_LINE' }, { body: wav() })).status, 400);
   assert.equal((await call('save', { ...G, id: 'CAP_0001' }, { body: Buffer.alloc(5000) })).status, 400, 'not a WAV');
+  const stereo = wav(); stereo.writeUInt16LE(2, 22); assert.equal((await call('save', { ...G, id: 'CAP_0001' }, { body: stereo })).status, 400, 'only 48 kHz mono 16-bit');
   assert.equal((await call('save', { ...G, id: 'CAP_0001' }, { body: wav({ tone: 3 }) })).status, 413, 'over the size limit');
   assert.equal((await call('tone', G, { body: wav({ lead: 0.5, tone: 0, tail: 0 }) })).status, 400, 'room tone too short');
   assert.equal((await call('audio', { ...G, what: 'take', take: '../../../project.json' })).status, 404);
@@ -80,6 +81,13 @@ test('online: personal codes, admin code, uploads', async () => {
 
   store.reads.length = 0; for (let i = 0; i < 5; i++) await call('open', { project: 'game' }, { headers: ben });
   assert.ok(store.reads.filter(k => k === 'game/lines.json').length <= 1, 'the script is read from the store once, not on every request');
+});
+
+test('a hand-edited script with mistakes is reported, not served', async () => {
+  const root = tmpProjects(); writeFileSync(root + '/game/lines.json', JSON.stringify([{ id: 'bad id', character: 'X', line: 'hi' }])); mkdirSync(root + '/Not A Slug');
+  const call = caller(make(fsStore(root))), r = await call('open', { project: 'game' });
+  assert.equal(r.status, 500); assert.match(r.body.error, /tools\/check\.mjs game/);
+  assert.deepEqual((await call('projects')).body.projects.map(p => p.slug), ['game']);
 });
 
 test('script and project checks', () => {
