@@ -117,7 +117,7 @@ function near(j, l) {
   return out;
 }
 function show() {
-  const l = view[cur]; $('msg').textContent = ''; draw(null); $('edit').hidden = true; $('editBtn').hidden = !l; $('resetBtn').hidden = !(l && ST.proposals[l.id]);
+  const l = view[cur]; $('msg').textContent = ''; draw(null); resetPlayer(l && ST.kept[l.id]); $('edit').hidden = true; $('editBtn').hidden = !l; $('resetBtn').hidden = !(l && ST.proposals[l.id]);
   if (!l) { $('pace').hidden = true; $('lineTxt').textContent = $('char').value ? 'Nothing left to record here.' : ''; for (const i of ['slug', 'scene', 'speaker', 'direction', 'when', 'orig']) $(i).textContent = ''; $('before').replaceChildren(); $('after').replaceChildren(); $('takes').replaceChildren(); $('keyFlag').hidden = $('mineFlag').hidden = true; return; }
   const tk = takes(l), kept = ST.kept[l.id], k = LINES.indexOf(l);
   $('slug').textContent = l.section || ''; $('scene').textContent = l.scene || '';
@@ -169,7 +169,13 @@ async function playAudio(p, label) {
     ['timeupdate', 'play', 'pause', 'ended', 'loadedmetadata'].forEach(ev => a.addEventListener(ev, tick)); await a.play();
     return true;
   } catch (e) { $('msg').textContent = $('lsMsg').textContent = 'Could not play: ' + e.message; } }
-$('plBtn').onclick = () => { if (player.src) player.paused ? player.play() : player.pause(); };
+$('plBtn').onclick = () => { if (player.src) player.paused ? player.play() : player.pause(); else $('play').click(); };
+// on every change of line the player lets go of what it was playing, so ▶ can only ever play the line on screen
+function resetPlayer(kept) {
+  player.pause(); player = new Audio(); playing = ''; seeking = false;
+  $('plBtn').textContent = '▶'; $('plBtn').disabled = !kept; $('plSeek').value = 0; $('plSeek').disabled = true; $('plTime').textContent = '0:00 / 0:00';
+  $('plName').textContent = kept ? 'Your take of this line' : 'No take of this line yet';
+}
 $('plSeek').oninput = () => { seeking = true; if (player.duration) $('plTime').textContent = mmss($('plSeek').value / 1000 * player.duration) + ' / ' + mmss(player.duration); };
 $('plSeek').onchange = () => { if (player.duration) player.currentTime = $('plSeek').value / 1000 * player.duration; seeking = false; };
 
