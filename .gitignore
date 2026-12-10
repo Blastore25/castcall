@@ -1,0 +1,13 @@
+# secrets and personal codes
+.env
+.env.*
+!.env.example
+.castcall/
+# recordings and anything made from them stay on your computer
+projects/*/recordings/
+projects/*/processed/
+# your own projects are yours: only the example ships with CastCall
+projects/*
+!projects/skybreak-example/
+node_modules/
+.vercel/

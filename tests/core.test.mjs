@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { make, validateLines, validateProject } from '../lib/core.mjs';
+import { fsStore } from '../lib/fs-store.mjs';
+import { wav, LINES, PROJECT, tmpProjects, memStore, hash } from './helpers.mjs';
+
+const caller = app => async (op, params = {}, { body, headers = {} } = {}) => {
+  const r = await app(new Request('http://x/api/index?' + new URLSearchParams({ op, ...params }), { method: body === undefined ? 'GET' : 'POST', body, headers }));
+  return { status: r.status, body: r.headers.get('content-type') === 'audio/wav' ? Buffer.from(await r.arrayBuffer()) : await r.json() };
+};
+const G = { project: 'game', recorder: 'Ana', device: 'dev1' };
+
+test('local: record, choose, delete, propose', async () => {
+  const root = tmpProjects(), call = caller(make(fsStore(root)));
+  const open = await call('open', { project: 'game' });
+  assert.equal(open.body.lines.length, 3); assert.equal(open.body.admin, true); assert.deepEqual(open.body.cast, ['Ana', 'Ben']);
+  assert.deepEqual((await call('projects')).body.projects.map(p => p.slug), ['game']);
+
+  const s1 = await call('save', { ...G, id: 'CAP_0001', text: 'Hold the line.', character: 'Captain', peak: '-6.04', secs: '1.0' }, { body: wav() });
+  const first = s1.body.kept.CAP_0001; assert.match(first, /^CAP_0001_take01_\d{6}-\d{4}\.wav$/);
+  assert.ok(existsSync(`${root}/game/recordings/Ana/takes/${first}`));
+  const s2 = await call('save', { ...G, id: 'CAP_0001' }, { body: wav({ tone: 0.5 }) });
+  const second = s2.body.kept.CAP_0001; assert.match(second, /_take02_/); assert.equal(s2.body.takes.CAP_0001.length, 2);
+  assert.equal(s2.body.takes.CAP_0001[0].peak, -6); assert.equal(s2.body.takes.CAP_0001[0].device, 'dev1');
+
+  assert.equal((await call('keep', { ...G, id: 'CAP_0001', take: first }, { body: '' })).body.kept.CAP_0001, first);
+  assert.deepEqual((await call('audio', { ...G, what: 'take', take: first })).body, wav());
+  assert.deepEqual((await call('others', { project: 'game' })).body, { CAP_0001: { recorder: 'Ana', take: first } });
+
+  const d = await call('delete', { ...G, id: 'CAP_0001', take: first }, { body: '' });      // deleting the chosen take falls back to the newest one left
+  assert.equal(d.body.kept.CAP_0001, second); assert.ok(!existsSync(`${root}/game/recordings/Ana/takes/${first}`));
+  const s3 = await call('save', { ...G, id: 'CAP_0001' }, { body: wav() }); assert.match(s3.body.kept.CAP_0001, /_take03_/);      // numbers are not reused
+
+  assert.equal((await call('propose', { ...G, id: 'CAP_0002' }, { body: JSON.stringify({ text: 'Everybody back!' }) })).body.proposals.CAP_0002, 'Everybody back!');
+  assert.deepEqual((await call('propose', { ...G, id: 'CAP_0002' }, { body: JSON.stringify({ text: '' }) })).body.proposals, {});
+  assert.equal((await call('tone', { ...G, db: '-58.2' }, { body: wav({ lead: 3, tone: 0, tail: 0 }) })).body.tone_db, -58.2);
+  assert.equal((await call('purge', G, { body: '' })).body.purged, 'Ana'); assert.deepEqual((await call('open', { project: 'game' })).body.cast, ['Ana', 'Ben']);
+  assert.ok(!existsSync(`${root}/game/recordings/Ana/index.json`));
+});
+
+test('bad requests are refused', async () => {
+  const call = caller(make(fsStore(tmpProjects()), { maxBytes: 200000 }));
+  assert.equal((await call('open', { project: '../etc' })).status, 400);
+  assert.equal((await call('open', { project: 'nope' })).status, 404);
+  assert.equal((await call('state', { project: 'game', recorder: '../x' })).status, 400);
+  assert.equal((await call('save', { ...G, id: 'NOT_A_LINE' }, { body: wav() })).status, 400);
+  assert.equal((await call('save', { ...G, id: 'CAP_0001' }, { body: Buffer.alloc(5000) })).status, 400, 'not a WAV');
+  assert.equal((await call('save', { ...G, id: 'CAP_0001' }, { body: wav({ tone: 3 }) })).status, 413, 'over the size limit');
+  assert.equal((await call('tone', G, { body: wav({ lead: 0.5, tone: 0, tail: 0 }) })).status, 400, 'room tone too short');
+  assert.equal((await call('audio', { ...G, what: 'take', take: '../../../project.json' })).status, 404);
+  assert.equal((await call('keep', { ...G, id: 'CAP_0001', take: 'CAP_0001_take09_260101-0000.wav' }, { body: '' })).status, 400);
+});
+
+test('online: personal codes, admin code, uploads', async () => {
+  const store = memStore(), call = caller(make(store, { mode: 'cloud', adminCode: 'the-admin-code', maxSeconds: 40 }));
+  const adm = { 'x-admin': 'the-admin-code' }, ana = { 'x-code': 'anas-code' }, ben = { 'x-code': 'bens-code' };
+  assert.equal((await call('projects')).status, 401, 'no code');
+  assert.equal((await call('projects', {}, { headers: { 'x-admin': 'wrong' } })).status, 401);
+  assert.equal((await call('put', { project: 'game', file: 'lines.json' }, { body: JSON.stringify(LINES), headers: ana })).status, 401);
+  assert.equal((await call('put', { project: 'game', file: 'lines.json' }, { body: JSON.stringify([{ id: 'a b' }]), headers: adm })).status, 400, 'invalid script refused');
+  assert.equal((await call('put', { project: 'game', file: 'index.html' }, { body: '{}', headers: adm })).status, 400, 'only the two project files');
+  for (const [file, o] of [['lines.json', LINES], ['project.json', PROJECT]]) assert.equal((await call('put', { project: 'game', file }, { body: JSON.stringify(o), headers: adm })).status, 200);
+  assert.equal((await call('setcodes', {}, { body: JSON.stringify({ [hash('anas-code')]: 'Ana' }), headers: ana })).status, 401, 'only the admin sets codes');
+  assert.equal((await call('setcodes', {}, { body: JSON.stringify({ plain: 'Ana' }), headers: adm })).status, 400, 'hashes only');
+  await call('setcodes', {}, { body: JSON.stringify({ [hash('anas-code')]: 'Ana', [hash('bens-code')]: 'Ben' }), headers: adm });
+  assert.ok(![...store.files.values()].some(v => String(v).includes('anas-code')), 'the store never holds a code itself');
+
+  const open = await call('open', { project: 'game' }, { headers: ana }); assert.equal(open.status, 200); assert.equal(open.body.admin, false); assert.equal(open.body.max_seconds, 40);
+  assert.equal((await call('open', { project: 'game' }, { headers: { 'x-code': '__proto__' } })).status, 401);
+  const s = await call('save', { ...G, id: 'MED_0001' }, { body: wav(), headers: ana }), take = s.body.kept.MED_0001;
+  assert.equal((await call('export', { project: 'game' }, { headers: ana })).status, 400, 'export is admin only');
+  assert.equal((await call('purge', G, { body: '', headers: ana })).status, 400, 'purge is admin only');
+  assert.equal((await call('delete', { ...G, device: 'other', id: 'MED_0001', take }, { body: '', headers: ben })).status, 403, 'another device cannot delete');
+  assert.deepEqual(Object.keys((await call('export', { project: 'game' }, { headers: adm })).body), ['Ana']);
+  assert.equal((await call('delete', { ...G, device: 'x', id: 'MED_0001', take }, { body: '', headers: adm })).status, 200, 'the admin can');
+
+  await call('setcodes', {}, { body: JSON.stringify({ [hash('bens-code')]: 'Ben' }), headers: adm });      // Ana removed
+  assert.equal((await call('open', { project: 'game' }, { headers: ana })).status, 401); assert.equal((await call('open', { project: 'game' }, { headers: ben })).status, 200);
+
+  store.reads.length = 0; for (let i = 0; i < 5; i++) await call('open', { project: 'game' }, { headers: ben });
+  assert.ok(store.reads.filter(k => k === 'game/lines.json').length <= 1, 'the script is read from the store once, not on every request');
+});
+
+test('script and project checks', () => {
+  assert.deepEqual(validateLines(LINES), []); assert.deepEqual(validateProject(PROJECT), []);
+  const bad = validateLines([{ id: 'A', character: 'X', line: 'hi' }, { id: 'A', character: '', line: 'hi', intensity: 11 }, 'nope']);
+  assert.equal(bad.length, 4); assert.match(bad[0], /used twice/);
+  assert.equal(validateProject({ name: 'G', cast: ['a b'], theme: { accent: 'red' } }).length, 2);
+});

@@ -1,0 +1,261 @@
+// CastCall recorder page. Talks to /api/index (the same on your computer and online). No libraries.
+// Everything that comes from a script or from another person is put on the page as text, never as HTML.
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+let CFG = {}, ST = { takes: {}, kept: {}, proposals: {} }, LINES = [], OTH = {}, PROJECT = '', view = [], cur = 0, step = 0;
+let ctx, node, gainNode, stream, analyser, chunks = [], recording = false, toning = false, toneDone = false, takePeak = 0, firstAt = -1, pos = 0, player = new Audio(), playing = '', seeking = false, stopTimer;
+const mem = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
+// the access code (and the admin code) arrive in the link as  #code=...  ; they are remembered on this device and
+// taken out of the address bar at once. The part after # is never sent to a server.
+new URLSearchParams(location.hash.slice(1)).forEach((v, k) => { if (k === 'code' || k === 'admin') mem(k, v); });
+if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+const DEVICE = mem('device') || (mem('device', [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(36).padStart(2, '0')).join('')), mem('device'));
+const slug = s => s.trim().replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+const who = () => $('who').value === '+' ? '' : $('who').value;
+const pmem = (k, v) => mem(PROJECT + ':' + k, v);      // remembered per project
+
+async function api(op, p = {}, o = {}) {
+  const r = await fetch('/api/index?' + new URLSearchParams({ op, project: PROJECT, recorder: who(), device: DEVICE, ...p }),
+    { method: o.body === undefined ? 'GET' : 'POST', body: o.body, headers: { 'x-code': mem('code') || '', 'x-admin': mem('admin') || '', 'content-type': 'application/octet-stream' } });
+  if (r.status === 401) { $('gate').hidden = false; $('codeIn').focus(); throw new Error('access code needed'); }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'error ' + r.status);
+  return o.raw ? r.blob() : r.json();
+}
+
+// ---- start: which project, then its script
+async function start() {
+  const all = await api('projects'); $('gate').hidden = true;
+  const want = new URLSearchParams(location.search).get('project') || mem('project'), list = all.projects;
+  $('switch').hidden = list.length < 2; $('switch').onclick = () => choose(list);
+  if (!list.length) { $('lineTxt').textContent = all.mode === 'local' ? 'No project yet. Add one under projects/ (see AGENTS.md), then reload this page.' : 'No project has been sent to this recorder yet.'; return; }
+  const found = list.find(p => p.slug === want) || (list.length === 1 && list[0]);
+  if (found) await openProject(found.slug); else choose(list);
+}
+function choose(list) {
+  $('pickList').replaceChildren(...list.map(p => { const b = el('button'); b.type = 'button'; b.append(el('strong', '', p.name), el('small', '', p.tagline || '')); b.onclick = () => { $('pick').hidden = true; openProject(p.slug).catch(fail); }; return b; }));
+  $('pick').hidden = false;
+}
+async function openProject(s) {
+  PROJECT = s; mem('project', s); const u = new URL(location); u.searchParams.set('project', s); history.replaceState(null, '', u);
+  CFG = await api('open'); LINES = CFG.lines; view = []; cur = 0; toneDone = false;
+  const pj = CFG.project, th = pj.theme || {}, root = document.documentElement.style;
+  document.title = pj.name + ' · CastCall'; $('pname').textContent = pj.name;
+  if (th.background) root.setProperty('--booth', th.background); else root.removeProperty('--booth');
+  if (th.accent) { root.setProperty('--marker', th.accent); const [r, g, b] = [1, 3, 5].map(i => parseInt(th.accent.slice(i, i + 2), 16)); root.setProperty('--on-marker', r * 0.299 + g * 0.587 + b * 0.114 > 140 ? '#1b1a17' : '#ffffff'); }
+  else { root.removeProperty('--marker'); root.removeProperty('--on-marker'); }
+  $('who').replaceChildren(new Option('Choose…', ''), ...CFG.cast.map(n => new Option(n.replaceAll('_', ' '), n)), new Option('Someone else…', '+'));
+  if (CFG.cast.includes(mem('who'))) $('who').value = mem('who');
+  charList(); if ([...$('char').options].some(o => o.value === pmem('char'))) $('char').value = pmem('char');
+  $('auto').checked = mem('auto') === '1';
+  $('badge').textContent = (CFG.mode === 'cloud' ? 'Online: takes upload by themselves.' : 'Takes are saved on this computer.') + (CFG.admin && CFG.mode === 'cloud' ? ' Admin: you can delete anyone’s takes.' : '');
+  setup(1);
+}
+// once a person is chosen, the characters suggested for them are listed first and marked
+function charList() {
+  const was = $('char').value, me = who(), sg = CFG.project.suggest || {}, count = new Map();
+  for (const l of LINES) count.set(l.character, (count.get(l.character) || 0) + 1);
+  const chars = [...count.keys()].sort((a, b) => (sg[b] === me && !!me) - (sg[a] === me && !!me));
+  $('char').replaceChildren(new Option('Choose…', ''), ...chars.map(c => new Option(`${me && sg[c] === me ? '★ ' : ''}${c} (${count.get(c)} lines)${me && sg[c] === me ? ', suggested for you' : ''}`, 'c:' + c)), new Option(`All characters (${LINES.length} lines)`, '*'));
+  $('char').value = was;
+}
+
+// ---- first-run steps: one thing at a time, nothing else usable until it is done
+const STEPS = [null,
+  ['fWho', 'Who is recording?', 'Choose your name. If it is not in the list, pick “Someone else…” and type it. Your takes are filed under this name.'],
+  ['fChar', 'Whose lines do you want to record?', 'Pick a character to see only their lines, or “All characters” to record anything.'],
+  ['fMic', 'Switch your microphone on', 'Press the button. Your browser will ask for permission: choose Allow. Then check the right microphone is selected.'],
+  ['fTone', 'Record your room', 'Press “Record room tone” and stay completely silent for 4 seconds. This is used later to remove your room’s background noise.']];
+function setup(n) {
+  step = n; document.querySelectorAll('.spot').forEach(e => e.classList.remove('spot')); $('coachErr').textContent = '';
+  if (n === 3 && stream) return setup(4);      // already done earlier: skip, never wait for it again
+  if (n === 4 && toneDone) return setup(5);
+  if (n > 4) { document.body.classList.remove('setup'); refresh().catch(fail); $('meterTxt').textContent = 'All set. Read the line, press Record, act it, press Stop.'; return; }
+  document.body.classList.add('setup'); const [id, t, sub] = STEPS[n]; $(id).classList.add('spot'); $(id).scrollIntoView({ block: 'nearest' });
+  if (!view.length) { $('lineTxt').textContent = 'Finish the four steps above to start recording.'; for (const i of ['slug', 'scene', 'speaker', 'direction', 'when']) $(i).textContent = ''; }
+  $('coachN').textContent = `Step ${n} of 4`; $('coachT').textContent = t; $('coachSub').textContent = sub; $('coachBtn').hidden = n > 2; coachReady();
+}
+function coachReady() { $('coachBtn').disabled = step === 1 ? !who() : step === 2 ? !$('char').value : false; }
+$('coachBtn').onclick = async () => { if (step === 1) { mem('who', who()); ST = await api('state').catch(() => ST); showTone(); } if (step === 2) pmem('char', $('char').value); setup(step + 1); };
+$('who').onchange = () => { charList(); $('whoNew').hidden = $('who').value !== '+'; if ($('who').value === '+') $('whoNew').focus(); coachReady(); if (step === 1 && who()) return $('coachBtn').click(); if (step > 4 && who()) { mem('who', who()); refresh().catch(fail); } };
+$('whoNew').onchange = () => { const n = slug($('whoNew').value); if (!n) return; if (![...$('who').options].some(o => o.value === n)) $('who').insertBefore(new Option(n.replaceAll('_', ' '), n), $('who').lastChild); $('who').value = n; $('whoNew').hidden = true; $('who').onchange(); };
+$('char').onchange = () => { coachReady(); if (step === 2 && $('char').value) return $('coachBtn').click(); if (step > 4) { pmem('char', $('char').value); refresh().catch(fail); } };
+
+// ---- the list and the script page
+const text = l => ST.proposals[l.id] || l.line, takes = l => ST.takes[l.id] || [];
+const fail = e => { if (e.message !== 'access code needed') $('msg').textContent = 'Problem: ' + e.message; };
+async function refresh(keepId) {
+  if (!who()) return; ST = await api('state'); if (!keepId) OTH = await api('others').catch(() => OTH); keepId = keepId || (view[cur] && view[cur].id);
+  const g = $('char').value, mine = LINES.filter(l => g === '*' || 'c:' + l.character === g);
+  view = mine.filter(l => !($('todo').checked && takes(l).length && l.id !== keepId));
+  const done = mine.filter(l => takes(l).length).length;
+  $('progress').textContent = `${who().replaceAll('_', ' ')}: ${done} of ${mine.length} lines recorded` + (done === mine.length && mine.length ? '. All done!' : ''); $('pfill').style.width = (mine.length ? done / mine.length * 100 : 0) + '%';
+  cur = Math.max(0, view.findIndex(l => l.id === keepId)); renderList(); show(); showTone();
+}
+function showTone() {
+  const t = $('toneTxt'), d = ST.tone_db, none = d === null || d === undefined; if (toning) return;
+  t.textContent = none ? 'Not recorded yet' : `${d.toFixed(0)} dB: ` + (d < -60 ? 'very quiet room' : d < -50 ? 'quiet room' : d < -40 ? 'some background noise' : 'noisy room. Try to find and stop the noise');
+  t.className = none ? 'warn' : d < -50 ? 'good' : d < -40 ? 'warn' : 'poor'; $('toneBtn').textContent = none ? 'Record room tone' : 'Record room tone again';
+}
+function renderList() {
+  const out = []; let sec = null;
+  view.forEach((l, i) => {
+    if ((l.section || '') !== sec) { sec = l.section || ''; if (sec) out.push(el('h4', '', sec)); }
+    const b = el('button', (takes(l).length ? 'done ' : '') + (i === cur ? 'cur' : '')); b.type = 'button';
+    b.append(el('span', 'dot'), el('span', 'c', l.character), el('span', 't', text(l)));
+    b.onclick = () => { if (recording) return; cur = i; document.body.classList.remove('drawer'); renderList(); show(); }; out.push(b);
+  });
+  $('list').replaceChildren(...(out.length ? out : [el('h4', '', 'Nothing left to record here.')]));
+  const c = $('list').querySelector('.cur'); if (c) c.scrollIntoView({ block: 'nearest' });
+}
+// a line spoken just before or after yours, with a button to hear it if someone has recorded it
+function near(j, l) {
+  const o = LINES[j]; if (!o || (o.section || '') !== (l.section || '')) return [];
+  const out = [el('b', '', o.character), el('span', '', o.line)], rec = OTH[o.id] || (ST.kept[o.id] && { recorder: who(), take: ST.kept[o.id] });
+  if (rec) { const b = el('button', 'small', '▶ Hear it (' + rec.recorder.replaceAll('_', ' ') + ')'); b.type = 'button'; b.onclick = () => { if (!recording) playAudio({ what: 'take', take: rec.take, recorder: rec.recorder }, o.character + ', recorded by ' + rec.recorder.replaceAll('_', ' ')); }; out.push(b); }
+  return out;
+}
+function show() {
+  const l = view[cur]; $('msg').textContent = ''; draw(null); $('edit').hidden = true; $('editBtn').hidden = !l; $('resetBtn').hidden = !(l && ST.proposals[l.id]);
+  if (!l) { $('pace').hidden = true; $('lineTxt').textContent = $('char').value ? 'Nothing left to record here.' : ''; for (const i of ['slug', 'scene', 'speaker', 'direction', 'when', 'orig']) $(i).textContent = ''; $('before').replaceChildren(); $('after').replaceChildren(); $('takes').replaceChildren(); $('keyFlag').hidden = $('mineFlag').hidden = true; return; }
+  const tk = takes(l), kept = ST.kept[l.id], k = LINES.indexOf(l);
+  $('slug').textContent = l.section || ''; $('scene').textContent = l.scene || '';
+  $('before').replaceChildren(...near(k - 1, l)); $('after').replaceChildren(...near(k + 1, l));
+  $('speaker').textContent = l.character; $('lineTxt').textContent = text(l); $('line').className = text(l).length > 420 ? 'longer' : text(l).length > 170 ? 'long' : '';      // long speeches are set smaller so they fit the page
+  $('direction').replaceChildren(...(l.intensity ? [el('span', 'stress', `Intensity ${l.intensity}/10`)] : []), ...(l.direction ? ['(' + l.direction + ')'] : []));
+  $('keyFlag').hidden = !l.key; $('mineFlag').hidden = !ST.proposals[l.id]; $('orig').textContent = ST.proposals[l.id] ? 'Script: ' + l.line : '';
+  $('when').textContent = l.when ? 'When it plays: ' + l.when : '';
+  const tg = target(l), kt = tk.find(t => t.take === kept); $('pace').hidden = !tg;
+  if (tg) { $('tgt').textContent = 'Aim for ' + tg.toFixed(1) + ' s'; $('tgtNote').textContent = (ST.proposals[l.id] ? 'Estimated for your wording. ' : '') + 'First word to last. Finish inside the green zone.';
+    if (kt && kt.secs) pace(kt.secs, tg, `Your take: ${kt.secs.toFixed(1)} s, ${verdict(kt.secs, tg)}`); else pace(0, tg, ''); }
+  $('play').disabled = !tk.length;
+  $('takes').replaceChildren(...(tk.length ? tk.map(t => takeRow(l, t, t.take === kept)) : [el('p', '', 'None yet. The newest take is the one that gets used, unless you choose another.')]));
+}
+function takeRow(l, t, isKept) {
+  const d = el('div', 'take' + (isKept ? ' kept' : '')), changed = t.text && t.text !== l.line, n = t.take.match(/_take(\d+)_/);
+  const btn = (label, cls, fn) => { const b = el('button', 'small ' + cls, label); b.type = 'button'; b.onclick = fn; d.append(b); return b; };
+  d.append(el('span', 'nm', 'Take ' + (n ? +n[1] : '?') + (isKept ? ' ✓ used' : '')));
+  btn('Play', '', () => playAudio({ what: 'take', take: t.take }, t.take));
+  if (!isKept) btn('Use this one', '', () => act('keep', { id: l.id, take: t.take }));
+  if (CFG.admin || (t.device && t.device === DEVICE)) { const del = btn('Delete', 'danger', () => { if (del.dataset.sure) return act('delete', { id: l.id, take: t.take }); del.dataset.sure = 1; del.textContent = 'Really delete?'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Delete'; }, 3000); }); }
+  if (changed) d.append(el('span', 'tag', 'new wording'));
+  d.append(el('small', '', [new Date(t.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), t.secs ? t.secs.toFixed(1) + ' s' : '', changed ? 'said: “' + t.text + '”' : ''].filter(Boolean).join(', ')));
+  return d;
+}
+async function act(op, p) { playing = ''; try { ST = await api(op, p, { body: p.body || '' }); await refresh(p.id); } catch (e) { fail(e); } }
+// ---- proposing a different wording
+$('editBtn').onclick = () => { const l = view[cur]; $('editTxt').value = text(l); $('edit').hidden = false; $('editBtn').hidden = $('resetBtn').hidden = true; $('editReset').hidden = !ST.proposals[l.id]; $('editTxt').focus(); };
+$('editCancel').onclick = show;
+$('editSave').onclick = () => { const l = view[cur], t = $('editTxt').value.trim(); act('propose', { id: l.id, body: JSON.stringify({ text: t === l.line ? '' : t }) }); };
+$('editReset').onclick = $('resetBtn').onclick = () => act('propose', { id: view[cur].id, body: JSON.stringify({ text: '' }) });
+
+// ---- time objective: how long the line should take from the first word to the last (lines.json "target"; for a
+// proposed wording it is scaled by the number of words). The bar is 150% of the target wide, the mark is the target,
+// and the green zone is 7.5% either side of it.
+const words = t => t.trim().split(/\s+/).length, target = l => !l.target ? 0 : ST.proposals[l.id] ? Math.max(0.5, Math.round(l.target * words(text(l)) / words(l.line) * 10) / 10) : l.target;
+const verdict = (s, t) => { const r = s / t; return Math.abs(r - 1) <= 0.075 ? 'in time' : Math.round(Math.abs(r - 1) * 100) + '% ' + (r > 1 ? 'slower' : 'faster') + ' than the target'; };
+function pace(s, t, label) { $('paceFill').style.width = Math.min(100, s / t / 1.5 * 100) + '%'; $('paceFill').style.background = s > t * 1.075 ? 'var(--tally)' : s >= t * 0.925 ? 'var(--ok)' : 'var(--marker)'; $('paceTxt').textContent = label; }
+function spoken(all, rate) { let p = 0; for (const v of all) { const a = Math.abs(v); if (a > p) p = a; } const th = Math.max(p * 0.1, 0.01); let a = 0, b = all.length - 1; while (a < b && Math.abs(all[a]) < th) a++; while (b > a && Math.abs(all[b]) < th) b--; return (b - a) / rate; }
+
+// ---- playback
+const mmss = t => isFinite(t) ? Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') : '0:00';
+async function playAudio(p, label) {
+  const key = JSON.stringify(p) + who();
+  if (key === playing && player.src) { player.paused ? player.play() : player.pause(); return; }
+  try { player.pause(); const a = new Audio(URL.createObjectURL(await api('audio', p, { raw: true }))); player = a; playing = key;
+    $('plName').textContent = label; $('plBtn').disabled = $('plSeek').disabled = false;
+    const tick = () => { if (player !== a) return; $('plBtn').textContent = a.paused ? '▶' : '❚❚'; $('plTime').textContent = mmss(a.currentTime) + ' / ' + mmss(a.duration); if (!seeking) $('plSeek').value = a.duration ? a.currentTime / a.duration * 1000 : 0; };
+    ['timeupdate', 'play', 'pause', 'ended', 'loadedmetadata'].forEach(ev => a.addEventListener(ev, tick)); await a.play();
+  } catch (e) { $('msg').textContent = 'Could not play: ' + e.message; } }
+$('plBtn').onclick = () => { if (player.src) player.paused ? player.play() : player.pause(); };
+$('plSeek').oninput = () => { seeking = true; if (player.duration) $('plTime').textContent = mmss($('plSeek').value / 1000 * player.duration) + ' / ' + mmss(player.duration); };
+$('plSeek').onchange = () => { if (player.duration) player.currentTime = $('plSeek').value / 1000 * player.duration; seeking = false; };
+
+// ---- microphone: raw 48 kHz mono, with the browser's own echo, noise and gain processing switched off
+async function mics() {
+  const d = (await navigator.mediaDevices.enumerateDevices()).filter(x => x.kind === 'audioinput'), was = $('mic').value || mem('mic');
+  $('mic').replaceChildren(...d.map((x, i) => new Option(x.label || 'Microphone ' + (i + 1), x.deviceId)));
+  if (d.some(x => x.deviceId === was)) $('mic').value = was;
+}
+async function openMic() {
+  if (!navigator.mediaDevices) throw new Error('this page has no access to a microphone (it needs https, or localhost)');
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  const id = $('mic').value;
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id ? { exact: id } : undefined, channelCount: 1, sampleRate: 48000, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  if (!ctx) { ctx = new AudioContext({ sampleRate: 48000 });
+    const src = `registerProcessor('cap', class extends AudioWorkletProcessor { process(i) { if (i[0][0]) this.port.postMessage(i[0][0].slice()); return true; } })`;
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([src], { type: 'application/javascript' }))); }
+  if (node) node.disconnect();
+  const srcNode = ctx.createMediaStreamSource(stream); node = new AudioWorkletNode(ctx, 'cap'); analyser = ctx.createAnalyser(); analyser.fftSize = 2048;
+  gainNode = ctx.createGain(); setGain(); srcNode.connect(gainNode); gainNode.connect(node); gainNode.connect(analyser);
+  node.port.onmessage = e => { if (recording || toning) { chunks.push(e.data); for (const v of e.data) { const a = Math.abs(v); if (a > takePeak) takePeak = a; if (a > 0.03 && firstAt < 0) firstAt = pos; pos++; } } };
+  await ctx.resume(); await mics(); mem('mic', $('mic').value); meter(); $('micBtn').hidden = true;
+  $('meterTxt').textContent = 'Microphone is on. Say a few words and watch the meter move.'; if (step === 3) setup(4);
+}
+function setGain() { const d = +$('gain').value; $('gainTxt').textContent = (d > 0 ? '+' : '') + d + ' dB'; if (gainNode) gainNode.gain.value = 10 ** (d / 20); mem('gain', d); }
+$('gain').value = mem('gain') || 0; setGain(); $('gain').oninput = setGain;
+const micFail = e => { (step <= 4 ? $('coachErr') : $('msg')).textContent = 'Microphone problem: ' + e.message + '. Allow the microphone for this page in your browser and try again.'; };
+$('micBtn').onclick = () => openMic().catch(micFail); $('mic').onchange = () => openMic().catch(micFail);
+let hold = 0, raf;
+function meter() {
+  cancelAnimationFrame(raf); const buf = new Float32Array(analyser.fftSize);
+  (function tick() { analyser.getFloatTimeDomainData(buf); let p = 0; for (const v of buf) p = Math.max(p, Math.abs(v));
+    const db = 20 * Math.log10(Math.max(p, 1e-5)), w = Math.max(0, (db + 60) / 60 * 100); hold = Math.max(w, hold - 0.6);
+    $('mfill').style.width = w + '%'; $('mfill').style.background = db > -1 ? 'var(--tally)' : db > -6 ? 'var(--marker)' : 'var(--ok)'; $('peak').style.left = hold + '%';
+    if (recording) { $('meterTxt').textContent = `Recording… ${(chunks.length * 128 / ctx.sampleRate).toFixed(1)} s, peak ${(20 * Math.log10(Math.max(takePeak, 1e-5))).toFixed(1)} dB`; $('meterTxt').className = takePeak >= 0.99 ? 'clip' : '';
+      const tg = target(view[cur]); if (tg) { const sp = firstAt < 0 ? 0 : (pos - firstAt) / ctx.sampleRate; pace(sp, tg, firstAt < 0 ? 'Start when you are ready: the clock starts with your first word.' : `${sp.toFixed(1)} s of ${tg.toFixed(1)} s`); } }
+    raf = requestAnimationFrame(tick); })();
+}
+function wav(f32, rate) {      // 16-bit mono WAV
+  const b = new DataView(new ArrayBuffer(44 + f32.length * 2)), s = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  s(0, 'RIFF'); b.setUint32(4, 36 + f32.length * 2, true); s(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+  b.setUint32(24, rate, true); b.setUint32(28, rate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); s(36, 'data'); b.setUint32(40, f32.length * 2, true);
+  f32.forEach((v, i) => b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true)); return b.buffer;
+}
+const gather = () => { const n = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n); let o = 0; chunks.forEach(c => { all.set(c, o); o += c.length; }); return all; };
+
+// ---- room tone
+$('toneBtn').onclick = async () => {
+  if (recording || toning) return; const t = $('toneTxt');
+  try { if (!stream) await openMic(); await ctx.resume(); player.pause(); chunks = []; takePeak = 0; toning = true; $('toneBtn').disabled = true; t.className = 'warn';
+    for (let s = 4; s > 0; s--) { t.textContent = `Stay silent… ${s}`; await new Promise(r => setTimeout(r, 1000)); }
+    const all = gather(); toning = false; let q = 0; for (const v of all) q += v * v; const db = 10 * Math.log10(Math.max(q / Math.max(all.length, 1), 1e-12));
+    t.textContent = 'Saving…'; ST = await api('tone', { db: db.toFixed(1) }, { body: wav(all, ctx.sampleRate) }); toneDone = true; showTone(); if (step === 4) setup(5); else show();
+  } catch (e) { toning = false; (step <= 4 ? $('coachErr') : t).textContent = 'Problem: ' + e.message; }
+  $('toneBtn').disabled = false;
+};
+// ---- recording a take
+const recLook = on => { document.body.classList.toggle('recording', on); $('recTxt').textContent = on ? 'Stop' : 'Record'; };
+async function toggle() {
+  const l = view[cur]; if (!l || step <= 4 || toning || !$('edit').hidden) return;
+  try {
+    if (!recording) { if (!stream) await openMic(); await ctx.resume(); player.pause(); chunks = []; takePeak = 0; firstAt = -1; pos = 0; recording = true; recLook(true);
+      stopTimer = setTimeout(() => { if (recording) toggle(); }, (CFG.max_seconds || 600) * 1000); return; }
+    clearTimeout(stopTimer); recording = false; recLook(false);
+    const all = gather(), db = 20 * Math.log10(Math.max(takePeak, 1e-5)), clipped = takePeak >= 0.99, secs = spoken(all, ctx.sampleRate), tg = target(l);
+    if (all.length < ctx.sampleRate * 0.3) { $('msg').textContent = 'Too short, nothing saved.'; return; }
+    $('meterTxt').textContent = 'Saving…'; playing = '';
+    ST = await api('save', { id: l.id, character: l.character, text: text(l), peak: db.toFixed(1), secs: secs.toFixed(1) }, { body: wav(all, ctx.sampleRate) });
+    $('meterTxt').textContent = clipped ? 'Clipped (peak 0 dB): step back from the microphone or turn the gain down, and record it again.' : db < -24 ? `Saved, but it is quiet (peak ${db.toFixed(1)} dB): get closer or turn the gain up.` : `Saved. You spoke for ${secs.toFixed(1)} s${tg ? ' (' + verdict(secs, tg) + ')' : ''}, peak ${db.toFixed(1)} dB.`;
+    $('meterTxt').className = clipped ? 'clip' : ''; await refresh(l.id); draw(all);
+    if ($('auto').checked && !clipped) go(1);
+  } catch (e) { recording = false; recLook(false); $('msg').textContent = 'Problem: ' + e.message + '. The take was not saved.'; }
+}
+function draw(x) {
+  const c = $('wave'), g = c.getContext('2d'), W = c.width, H = c.height, css = getComputedStyle(document.documentElement); g.clearRect(0, 0, W, H); if (!x) return;
+  const n = Math.max(1, Math.floor(x.length / W)), ok = css.getPropertyValue('--marker'), bad = css.getPropertyValue('--tally');
+  for (let i = 0; i < W; i++) { let p = 0; for (let k = i * n; k < (i + 1) * n && k < x.length; k++) p = Math.max(p, Math.abs(x[k]));
+    g.fillStyle = p >= 0.99 ? bad : ok; g.fillRect(i, H / 2 - p * H / 2, 1, Math.max(1, p * H)); }
+}
+const go = d => { if (recording) return; const n = cur + d; if (n >= 0 && n < view.length) { cur = n; renderList(); show(); } };
+$('rec').onclick = toggle; $('next').onclick = () => go(1); $('prev').onclick = () => go(-1);
+$('play').onclick = () => { const l = view[cur]; if (l && ST.kept[l.id]) playAudio({ what: 'take', take: ST.kept[l.id] }, ST.kept[l.id]); };
+$('todo').onchange = () => refresh().catch(fail); $('auto').onchange = () => mem('auto', $('auto').checked ? '1' : '0');
+$('sideBtn').onclick = () => document.body.classList.toggle('drawer');
+document.addEventListener('click', e => { if (document.body.classList.contains('drawer') && !$('side').contains(e.target) && e.target !== $('sideBtn')) document.body.classList.remove('drawer'); });
+$('gateForm').onsubmit = e => { e.preventDefault(); mem('code', $('codeIn').value.trim()); $('codeErr').textContent = ''; start().catch(() => { $('codeErr').textContent = 'That code was not accepted.'; }); };
+document.addEventListener('keydown', e => { if (['SELECT', 'INPUT', 'TEXTAREA'].includes(e.target.tagName) || step <= 4 || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === 'Space') { e.preventDefault(); toggle(); } else if (e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+  else if (e.key === 'ArrowLeft') go(-1); else if (e.key.toLowerCase() === 'p') $('play').click(); });
+document.querySelectorAll('main button, #side button').forEach(b => b.addEventListener('keydown', e => { if (e.code === 'Space') e.preventDefault(); }));
+start().catch(e => { if (e.message !== 'access code needed') $('lineTxt').textContent = 'Could not load: ' + e.message; });

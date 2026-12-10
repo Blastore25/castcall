@@ -1,0 +1,21 @@
+{
+  "name": "castcall",
+  "version": "1.0.0",
+  "description": "Line-by-line voice recorder for games: give it your script, send your cast a link, get game-ready audio back.",
+  "private": true,
+  "type": "module",
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@vercel/blob": "2.9.0"
+  },
+  "overrides": {
+    "zod": "^4.6.6"
+  }
+}
