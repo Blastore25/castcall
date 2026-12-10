@@ -34,10 +34,9 @@ network cannot reach it. There are no codes: whoever can use the computer can us
 
 - **Guessing is not rate-limited.** The codes are long enough that guessing is not practical, but there is no
   lock-out. If you need one, put Vercel's firewall or Vercel Authentication in front of the project.
-- **Anyone with a valid code can record as any name** and hear the chosen takes of the project. Codes say who may
-  come in, not who they are. Give codes only to people you trust with the script.
-- **"Only the device that recorded a take can delete it" is a courtesy, not a lock.** It stops accidents between
-  cast members. The admin can delete anything.
+- **Anyone with a valid code can read the script and hear every chosen take of the project.** Give codes only to
+  people you trust with both. A code records, chooses and deletes only under its own name, so someone who gets
+  hold of another person's link can act as that person until you remove the code.
 - **A code in a link is as safe as the place you send the link.** Send links privately, one person at a time.
 - **Your Vercel account is the real key.** Whoever can sign in to it can read the store. Use two-factor sign-in.
 

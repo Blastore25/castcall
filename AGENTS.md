@@ -145,7 +145,9 @@ Then:
 
 1. Put the address in `.env` as `CASTCALL_URL=https://...` (the address is not a secret).
 2. `node tools/push.mjs my-game` sends the script and settings. Run it again after every change to them.
-3. `node tools/codes.mjs add Maria Tom` gives each person their own code.
+3. `node tools/codes.mjs add Maria Tom` gives each person their own code. The name (letters, digits, `_`) is the
+   name their takes are filed under, so use the names in `cast` and `suggest`. A person can listen to everyone's
+   chosen takes but can only record, choose and delete under their own name.
 4. Tell the user to run `node tools/codes.mjs` themselves to see each person's link, and to send each link privately.
 5. Check it: open the address without a code (it must ask for one), then `node tools/pull.mjs my-game` (it must answer).
 
@@ -158,11 +160,24 @@ read `npx vercel <command> --help` rather than guessing, and never work around a
 
 ## 5. After recording: audio for the game
 
+Recorded online: one command does it all, and it is the one to run when the user asks whether anything new came in.
+
+```bash
+node tools/sync.mjs my-game        # says who recorded which lines since last time, downloads, processes, reports
+```
+
+It prints `Nothing new` when nobody has recorded since the last run. Options after the project name go to
+`process.mjs`. The three steps it runs can also be run one by one (and are all you need for a local recording):
+
 ```bash
 node tools/pull.mjs my-game        # only if recorded online: downloads new takes
 node tools/process.mjs my-game     # cleans, trims and levels every chosen take (needs ffmpeg)
 node tools/report.mjs my-game      # lists lines the cast worded differently from the script
 ```
+
+To hear takes without downloading, the user opens the recorder and presses "Listen to the cast". Online they see
+every take, and can choose or delete any, only with the owner link: the address followed by `#admin=` and the
+`ADMIN_CODE` from `.env`. Tell them how to build that link; do not build or print it yourself.
 
 - `projects/my-game/processed/<Name>/<id>.wav` is each person's chosen take of each line, processed (48 kHz, mono,
   16-bit, about -16 LUFS).

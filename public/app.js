@@ -10,13 +10,13 @@ const mem = (k, v) => { try { if (v === undefined) return localStorage.getItem(k
 // taken out of the address bar at once. The part after # is never sent to a server.
 new URLSearchParams(location.hash.slice(1)).forEach((v, k) => { if (k === 'code' || k === 'admin') mem(k, v); });
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-const DEVICE = mem('device') || (mem('device', [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(36).padStart(2, '0')).join('')), mem('device'));
 const slug = s => s.trim().replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+const nice = n => n.replaceAll('_', ' ');
 const who = () => $('who').value === '+' ? '' : $('who').value;
 const pmem = (k, v) => mem(PROJECT + ':' + k, v);      // remembered per project
 
 async function api(op, p = {}, o = {}) {
-  const r = await fetch('/api/index?' + new URLSearchParams({ op, project: PROJECT, recorder: who(), device: DEVICE, ...p }),
+  const r = await fetch('/api/index?' + new URLSearchParams({ op, project: PROJECT, recorder: who(), ...p }),
     { method: o.body === undefined ? 'GET' : 'POST', body: o.body, headers: { 'x-code': mem('code') || '', 'x-admin': mem('admin') || '', 'content-type': 'application/octet-stream' } });
   if (r.status === 401) { $('gate').hidden = false; $('codeIn').focus(); throw new Error('access code needed'); }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'error ' + r.status);
@@ -44,12 +44,13 @@ async function openProject(s) {
   if (th.background) root.setProperty('--booth', th.background); else root.removeProperty('--booth');
   if (th.accent) { root.setProperty('--marker', th.accent); const [r, g, b] = [1, 3, 5].map(i => parseInt(th.accent.slice(i, i + 2), 16)); root.setProperty('--on-marker', r * 0.299 + g * 0.587 + b * 0.114 > 140 ? '#1b1a17' : '#ffffff'); }
   else { root.removeProperty('--marker'); root.removeProperty('--on-marker'); }
-  $('who').replaceChildren(new Option('Choose…', ''), ...CFG.cast.map(n => new Option(n.replaceAll('_', ' '), n)), new Option('Someone else…', '+'));
-  if (CFG.cast.includes(mem('who'))) $('who').value = mem('who');
+  if (CFG.me) $('who').replaceChildren(new Option(nice(CFG.me), CFG.me));      // a personal link records under its own name only
+  else { $('who').replaceChildren(new Option('Choose…', ''), ...CFG.cast.map(n => new Option(nice(n), n)), new Option('Someone else…', '+')); if (CFG.cast.includes(mem('who'))) $('who').value = mem('who'); }
   charList(); if ([...$('char').options].some(o => o.value === pmem('char'))) $('char').value = pmem('char');
   $('auto').checked = mem('auto') === '1';
-  $('badge').textContent = (CFG.mode === 'cloud' ? 'Online: takes upload by themselves.' : 'Takes are saved on this computer.') + (CFG.admin && CFG.mode === 'cloud' ? ' Admin: you can delete anyone’s takes.' : '');
-  setup(1);
+  $('badge').textContent = (CFG.mode === 'cloud' ? 'Online: takes upload by themselves.' : 'Takes are saved on this computer.') + (CFG.admin && CFG.mode === 'cloud' ? ' Owner link: you can choose and delete anyone’s takes.' : '');
+  if ($('listen').hidden) setup(1); else loadAll();
+  if (CFG.me && step === 1) $('coachBtn').click();
 }
 // once a person is chosen, the characters suggested for them are listed first and marked
 function charList() {
@@ -137,7 +138,7 @@ function takeRow(l, t, isKept) {
   d.append(el('span', 'nm', 'Take ' + (n ? +n[1] : '?') + (isKept ? ' ✓ used' : '')));
   btn('Play', '', () => playAudio({ what: 'take', take: t.take }, t.take));
   if (!isKept) btn('Use this one', '', () => act('keep', { id: l.id, take: t.take }));
-  if (CFG.admin || (t.device && t.device === DEVICE)) { const del = btn('Delete', 'danger', () => { if (del.dataset.sure) return act('delete', { id: l.id, take: t.take }); del.dataset.sure = 1; del.textContent = 'Really delete?'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Delete'; }, 3000); }); }
+  { const del = btn('Delete', 'danger', () => { if (del.dataset.sure) return act('delete', { id: l.id, take: t.take }); del.dataset.sure = 1; del.textContent = 'Really delete?'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Delete'; }, 3000); }); }
   if (changed) d.append(el('span', 'tag', 'new wording'));
   d.append(el('small', '', [new Date(t.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), t.secs ? t.secs.toFixed(1) + ' s' : '', changed ? 'said: “' + t.text + '”' : ''].filter(Boolean).join(', ')));
   return d;
@@ -166,10 +167,50 @@ async function playAudio(p, label) {
     $('plName').textContent = label; $('plBtn').disabled = $('plSeek').disabled = false;
     const tick = () => { if (player !== a) return; $('plBtn').textContent = a.paused ? '▶' : '❚❚'; $('plTime').textContent = mmss(a.currentTime) + ' / ' + mmss(a.duration); if (!seeking) $('plSeek').value = a.duration ? a.currentTime / a.duration * 1000 : 0; };
     ['timeupdate', 'play', 'pause', 'ended', 'loadedmetadata'].forEach(ev => a.addEventListener(ev, tick)); await a.play();
-  } catch (e) { $('msg').textContent = 'Could not play: ' + e.message; } }
+    return true;
+  } catch (e) { $('msg').textContent = $('lsMsg').textContent = 'Could not play: ' + e.message; } }
 $('plBtn').onclick = () => { if (player.src) player.paused ? player.play() : player.pause(); };
 $('plSeek').oninput = () => { seeking = true; if (player.duration) $('plTime').textContent = mmss($('plSeek').value / 1000 * player.duration) + ' / ' + mmss(player.duration); };
 $('plSeek').onchange = () => { if (player.duration) player.currentTime = $('plSeek').value / 1000 * player.duration; seeking = false; };
+
+// ---- Listen: the whole script in order with everyone's chosen takes, to hear how the scenes sound together.
+// With the owner link (or on your own computer) every take is listed, and any of them can be chosen or deleted.
+let ALL = {}, seq = 0, sel = null, nowId = '';
+const best = l => { const rs = Object.keys(ALL).filter(r => ALL[r].kept[l.id]), sg = (CFG.project.suggest || {})[l.character]; return rs.includes(sg) ? sg : rs[0]; };      // whose take plays for a line
+function mark(id) { nowId = id; document.querySelectorAll('#lsPage .ll').forEach(d => { d.classList.toggle('on', d.dataset.id === id); if (id && d.dataset.id === id) d.scrollIntoView({ block: 'nearest' }); }); }
+function stopSeq() { seq++; player.pause(); mark(''); }
+async function hear(l, rec, take, then) {
+  const my = ++seq; mark(l.id); playing = '';
+  if (!await playAudio({ what: 'take', take, recorder: rec }, l.character + ', recorded by ' + nice(rec)) || seq !== my) return;
+  player.addEventListener('ended', () => { if (seq !== my) return; if (then) then(); else mark(''); }, { once: true });
+}
+function playFrom(list, i) { for (; i < list.length; i++) { const l = list[i], r = best(l); if (r) return hear(l, r, ALL[r].kept[l.id], () => playFrom(list, i + 1)); } mark(''); }
+async function loadAll() { try { $('lsMsg').textContent = ''; ALL = await api('everyone'); renderListen(); } catch (e) { if (e.message !== 'access code needed') $('lsMsg').textContent = 'Problem: ' + e.message; } }
+async function owner(op) { const s = sel; sel = null; stopSeq(); try { await api(op, { recorder: s.rec, id: s.id, take: s.take }, { body: '' }); } catch (e) { $('lsMsg').textContent = 'Problem: ' + e.message; } await loadAll(); }
+function renderListen() {
+  const people = Object.keys(ALL), voiced = LINES.filter(best).length, out = [], btn = (cls, label, fn) => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; }; let sec = null;
+  $('lsSum').textContent = `${voiced} of ${LINES.length} lines have a recording` + (voiced < LINES.length ? `, ${LINES.length - voiced} still to record.` : '. The script is complete.');
+  $('lsWho').replaceChildren(...people.map(r => el('span', '', `${nice(r)}: ${Object.keys(ALL[r].kept).length} lines`))); $('lsAll').disabled = !voiced;
+  for (const l of LINES.filter(l => !$('lsOnly').checked || best(l))) {
+    if ((l.section || '') !== sec) { sec = l.section || ''; const h = el('div', 'lsec'), part = LINES.filter(x => (x.section || '') === sec);
+      h.append(el('p', 'slug', sec || 'Lines')); if (l.scene) h.append(el('p', 'sc', l.scene)); if (part.some(best)) h.append(btn('small', '▶ Play this part', () => playFrom(part, 0))); out.push(h); }
+    const d = el('div', 'll' + (best(l) ? '' : ' none')), row = el('div', 'row'); d.dataset.id = l.id; d.append(el('b', '', l.character), el('p', '', l.line));
+    for (const r of people) { const k = ALL[r].kept[l.id], tk = !k ? [] : CFG.admin ? ALL[r].takes[l.id] || [] : [{ take: k }];
+      for (const t of tk) row.append(btn('small' + (sel && sel.rec === r && sel.take === t.take ? ' sel' : ''), '▶ ' + nice(r) + (tk.length > 1 ? ', take ' + +t.take.match(/_take(\d+)_/)[1] + (t.take === k ? ' ✓' : '') : ''),
+        () => { sel = { rec: r, id: l.id, take: t.take, kept: t.take === k }; renderListen(); hear(l, r, t.take); })); }
+    if (!row.childNodes.length) row.append(el('small', '', 'Not recorded yet'));
+    d.append(row);
+    if (CFG.admin && sel && sel.id === l.id) { const a = el('div', 'row own'); a.append(el('small', '', `${nice(sel.rec)}, take ${+sel.take.match(/_take(\d+)_/)[1]}${sel.kept ? ' (the one used)' : ''}:`));
+      if (!sel.kept) a.append(btn('small', 'Use this one', () => owner('keep')));
+      const del = btn('small danger', 'Delete', () => { if (del.dataset.sure) return owner('delete'); del.dataset.sure = 1; del.textContent = 'Really delete?'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Delete'; }, 3000); }); a.append(del); d.append(a); }
+    out.push(d);
+  }
+  $('lsPage').replaceChildren(...out); mark(nowId);
+}
+$('listenBtn').onclick = () => { if (!PROJECT || recording || toning) return; const on = $('listen').hidden; stopSeq(); sel = null;
+  $('listen').hidden = !on; document.body.classList.toggle('listening', on); $('listenBtn').textContent = on ? 'Back to recording' : 'Listen to the cast';
+  if (on) loadAll(); else if (step > 4) refresh().catch(fail); };
+$('lsAll').onclick = () => playFrom(LINES, 0); $('lsStop').onclick = stopSeq; $('lsFresh').onclick = loadAll; $('lsOnly').onchange = renderListen;
 
 // ---- microphone: raw 48 kHz mono, with the browser's own echo, noise and gain processing switched off
 async function mics() {
@@ -254,7 +295,7 @@ $('todo').onchange = () => refresh().catch(fail); $('auto').onchange = () => mem
 $('sideBtn').onclick = () => document.body.classList.toggle('drawer');
 document.addEventListener('click', e => { if (document.body.classList.contains('drawer') && !$('side').contains(e.target) && e.target !== $('sideBtn')) document.body.classList.remove('drawer'); });
 $('gateForm').onsubmit = e => { e.preventDefault(); mem('code', $('codeIn').value.trim()); $('codeErr').textContent = ''; start().catch(() => { $('codeErr').textContent = 'That code was not accepted.'; }); };
-document.addEventListener('keydown', e => { if (['SELECT', 'INPUT', 'TEXTAREA'].includes(e.target.tagName) || step <= 4 || e.metaKey || e.ctrlKey || e.altKey) return;
+document.addEventListener('keydown', e => { if (['SELECT', 'INPUT', 'TEXTAREA'].includes(e.target.tagName) || step <= 4 || !$('listen').hidden || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === 'Space') { e.preventDefault(); toggle(); } else if (e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); go(1); }
   else if (e.key === 'ArrowLeft') go(-1); else if (e.key.toLowerCase() === 'p') $('play').click(); });
 document.querySelectorAll('main button, #side button').forEach(b => b.addEventListener('keydown', e => { if (e.code === 'Space') e.preventDefault(); }));

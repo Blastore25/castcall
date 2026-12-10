@@ -55,7 +55,7 @@ test('online round trip: push a script, hand out codes, record, pull, process', 
     const codes = JSON.parse(readFileSync(mine + '/codes.json', 'utf8')); assert.ok(!r.stdout.includes(codes.Ana), 'adding a code does not print it');
     assert.match((await run('codes.mjs', [], env)).stdout, new RegExp('#code=' + codes.Ana));
 
-    const post = (who, params, body) => fetch(url + '/api/index?' + new URLSearchParams({ project: 'game', recorder: who, device: 'd1', ...params }), { method: 'POST', body, headers: { 'x-code': codes[who] } });
+    const post = (who, params, body) => fetch(url + '/api/index?' + new URLSearchParams({ project: 'game', recorder: who, ...params }), { method: 'POST', body, headers: { 'x-code': codes[who] } });
     assert.equal((await fetch(url + '/api/index?op=open&project=game')).status, 401);
     assert.equal((await post('Ana', { op: 'tone', db: '-60' }, wav({ lead: 3, tone: 0, tail: 0, hiss: 0.004 }))).status, 200);
     assert.equal((await post('Ana', { op: 'save', id: 'CAP_0001', text: 'Hold the line.' }, wav({ lead: 0.6, tone: 1.2, tail: 0.8, amp: 0.2, hiss: 0.004 }))).status, 200);
@@ -75,6 +75,10 @@ test('online round trip: push a script, hand out codes, record, pull, process', 
     }
     const secs = (statSync(fin + 'CAP_0001.wav').size - 44) / 96000; assert.ok(secs > 1.2 && secs < 1.5, `trimmed to the speech: ${secs} s of the 2.6 s recorded`);
     assert.equal(readFileSync(mine + '/game/recordings/Ana/takes/' + manifest[1][3]).length, wav({ lead: 0.6, tone: 1.2, tail: 0.8 }).length, 'the take itself is untouched');
+
+    assert.match((await run('sync.mjs', ['game'], env)).stdout, /Nothing new/);
+    assert.equal((await post('Ana', { op: 'save', id: 'CAP_0002' }, wav({ amp: 0.5 }))).status, 200);
+    r = await run('sync.mjs', ['game'], env); assert.equal(r.status, 0, r.stderr + r.stdout); assert.match(r.stdout, /New from Ana: 1 line \(CAP_0002\)/); assert.ok(existsSync(fin + 'CAP_0002.wav'), 'sync also processes');
 
     await post('Ana', { op: 'propose', id: 'CAP_0002' }, JSON.stringify({ text: 'Everybody back!' })); await run('pull.mjs', ['game'], env);
     r = await run('report.mjs', ['game'], env); assert.equal(r.status, 0, r.stderr); assert.match(readFileSync(mine + '/game/wording-changes.md', 'utf8'), /Everybody back!/);

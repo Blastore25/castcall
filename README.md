@@ -46,15 +46,27 @@ your game  ◄── processed/final/<line id>.wav ◄── tools/process.mjs (
 - **Record on your computer.** `node server.mjs` serves the recorder on `localhost`. Takes are saved as 48 kHz
   mono WAV files under the project, with the browser's own noise and gain processing switched off.
 - **Or record online.** Deploy the same code to your own free Vercel account and give each cast member a personal
-  link. They record on their phone or laptop, and `node tools/pull.mjs` brings their takes to your computer.
+  link. Send it any way you like: a text, an email, a chat message. Their takes upload as they record.
+- **Hear it as it comes in.** "Listen to the cast" on the same page shows the whole script in order, with a play
+  button on every recorded line. With your owner link you see every take and can choose or delete any of them.
+- **Get the audio.** `node tools/sync.mjs my-game` says who recorded what since last time, downloads it and
+  processes it in one go. Your agent can run it whenever you ask "anything new?".
 - **Then process.** `node tools/process.mjs` removes each person's room noise using the few seconds of silence
   they recorded, trims every take to the speech, and brings all lines to the same loudness. `--radio` adds a
   two-way-radio version. You get `processed/final/<line id>.wav` plus a `manifest.csv`.
 
+### For the person recording
+
+Open the link you were sent. There is nothing to install and no account to make: it works in the browser of a
+phone or a computer. The page walks you through the setup (pick your character, switch the microphone on, record a
+few seconds of silence), then shows one line at a time. Press Record, say it, press Stop. Record a line as often as
+you like and choose the take you prefer.
+
 ### What the cast gets
 
 - The line in context: scene, direction, intensity, and what triggers it in the game.
-- A button to hear the lines around theirs once someone has recorded them.
+- A button to hear the lines around theirs once someone has recorded them, and "Listen to the cast" to play whole
+  scenes in order with everyone's chosen takes.
 - A level meter that says when a take clipped or was too quiet, and a pace bar for lines that must fit a length.
 - "Propose a different wording" when a line does not sit right in the mouth. You get a report of every change.
 - It works on a phone.
@@ -69,7 +81,8 @@ Neither is needed to record or process. Your key goes in `.env` on your computer
 ## Your recordings, keys and codes stay yours
 
 - CastCall has no server of its own and no account. Everything runs on your computer or in your own Vercel project.
-- Online, each person has their own access code, which you can cancel on its own. The store holds only a
+- Online, each person has their own access code, which you can cancel on its own. A person can listen to everyone's
+  chosen takes but can only record, choose and delete under their own name; you, the owner, can do it for anyone. The store holds only a
   fingerprint of each code, and recordings are in a private store that only the code-checked recorder can read.
 - `.env`, personal codes, recordings and your own projects are ignored by git, so they cannot be committed by accident.
 

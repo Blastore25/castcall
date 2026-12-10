@@ -9,7 +9,7 @@ const caller = app => async (op, params = {}, { body, headers = {} } = {}) => {
   const r = await app(new Request('http://x/api/index?' + new URLSearchParams({ op, ...params }), { method: body === undefined ? 'GET' : 'POST', body, headers }));
   return { status: r.status, body: r.headers.get('content-type') === 'audio/wav' ? Buffer.from(await r.arrayBuffer()) : await r.json() };
 };
-const G = { project: 'game', recorder: 'Ana', device: 'dev1' };
+const G = { project: 'game', recorder: 'Ana' };
 
 test('local: record, choose, delete, propose', async () => {
   const root = tmpProjects(), call = caller(make(fsStore(root)));
@@ -22,7 +22,7 @@ test('local: record, choose, delete, propose', async () => {
   assert.ok(existsSync(`${root}/game/recordings/Ana/takes/${first}`));
   const s2 = await call('save', { ...G, id: 'CAP_0001' }, { body: wav({ tone: 0.5 }) });
   const second = s2.body.kept.CAP_0001; assert.match(second, /_take02_/); assert.equal(s2.body.takes.CAP_0001.length, 2);
-  assert.equal(s2.body.takes.CAP_0001[0].peak, -6); assert.equal(s2.body.takes.CAP_0001[0].device, 'dev1');
+  assert.equal(s2.body.takes.CAP_0001[0].peak, -6);
 
   assert.equal((await call('keep', { ...G, id: 'CAP_0001', take: first }, { body: '' })).body.kept.CAP_0001, first);
   assert.deepEqual((await call('audio', { ...G, what: 'take', take: first })).body, wav());
@@ -72,9 +72,20 @@ test('online: personal codes, admin code, uploads', async () => {
   const s = await call('save', { ...G, id: 'MED_0001' }, { body: wav(), headers: ana }), take = s.body.kept.MED_0001;
   assert.equal((await call('export', { project: 'game' }, { headers: ana })).status, 400, 'export is admin only');
   assert.equal((await call('purge', G, { body: '', headers: ana })).status, 400, 'purge is admin only');
-  assert.equal((await call('delete', { ...G, device: 'other', id: 'MED_0001', take }, { body: '', headers: ben })).status, 403, 'another device cannot delete');
+  assert.equal(open.body.me, 'Ana', 'a personal code carries its name');
+  // Ben may listen to Ana's chosen take, but not record, choose, reword or delete anything under her name
+  for (const [op, extra, body] of [['delete', { id: 'MED_0001', take }, ''], ['keep', { id: 'MED_0001', take }, ''], ['save', { id: 'MED_0001' }, wav()], ['propose', { id: 'MED_0001' }, '{"text":"x"}'], ['tone', {}, wav({ lead: 3, tone: 0, tail: 0 })]])
+    assert.equal((await call(op, { ...G, ...extra }, { body, headers: ben })).status, 403, op + ' under another name');
+  assert.equal((await call('audio', { ...G, what: 'take', take }, { headers: ben })).status, 200);
+  const spare = (await call('save', { ...G, id: 'MED_0001' }, { body: wav(), headers: ana })).body.kept.MED_0001; await call('keep', { ...G, id: 'MED_0001', take }, { body: '', headers: ana });
+  assert.equal((await call('audio', { ...G, what: 'take', take: spare }, { headers: ben })).status, 404, 'not her other takes');
+  assert.equal((await call('state', G, { headers: ben })).status, 404, 'nor her record');
+  assert.equal((await call('delete', { ...G, id: 'MED_0001', take: spare }, { body: '', headers: ana })).status, 200, 'she can delete her own');
+  assert.deepEqual((await call('everyone', { project: 'game' }, { headers: ben })).body, { Ana: { kept: { MED_0001: take } } }, 'the cast sees chosen takes only');
+  assert.equal((await call('everyone', { project: 'game' }, { headers: adm })).body.Ana.takes.MED_0001.length, 1, 'the owner sees every take');
+  assert.equal((await call('keep', { ...G, id: 'MED_0001', take }, { body: '', headers: adm })).status, 200, 'the owner can choose for anyone');
   assert.deepEqual(Object.keys((await call('export', { project: 'game' }, { headers: adm })).body), ['Ana']);
-  assert.equal((await call('delete', { ...G, device: 'x', id: 'MED_0001', take }, { body: '', headers: adm })).status, 200, 'the admin can');
+  assert.equal((await call('delete', { ...G, id: 'MED_0001', take }, { body: '', headers: adm })).status, 200, 'the admin can');
 
   await call('setcodes', {}, { body: JSON.stringify({ [hash('bens-code')]: 'Ben' }), headers: adm });      // Ana removed
   assert.equal((await call('open', { project: 'game' }, { headers: ana })).status, 401); assert.equal((await call('open', { project: 'game' }, { headers: ben })).status, 200);

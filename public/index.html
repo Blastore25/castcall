@@ -20,6 +20,7 @@
   <label class="fld" id="fMic"><span>Microphone</span><span class="row"><select id="mic"><option value="">Not switched on yet</option></select><button class="go" id="micBtn" type="button">Switch microphone on</button></span></label>
   <label class="fld" id="fGain"><span>Input gain <output id="gainTxt">0 dB</output></span><input type="range" id="gain" min="-12" max="24" step="1" value="0"></label>
   <div class="fld" id="fTone"><span>Room tone</span><span class="row"><button id="toneBtn" type="button">Record room tone</button><span id="toneTxt"></span></span></div>
+  <button id="listenBtn" type="button">Listen to the cast</button>
   <p id="badge"></p>
 </header>
 
@@ -33,6 +34,17 @@
   </div>
   <div id="list"></div>
 </nav>
+
+<section id="listen" aria-label="Listen to the cast" hidden>
+  <div id="lsHead">
+    <h2>Listen to the cast</h2>
+    <p id="lsSum"></p><div id="lsWho"></div>
+    <div class="row"><button class="go" id="lsAll" type="button">▶ Play everything in order</button><button id="lsStop" type="button">Stop</button><button id="lsFresh" type="button">Check for new takes</button>
+      <label class="chk"><input type="checkbox" id="lsOnly"> Only lines with a recording</label></div>
+    <p id="lsMsg" class="bad"></p>
+  </div>
+  <article id="lsPage"></article>
+</section>
 
 <main>
   <button id="sideBtn" class="quiet" type="button">Lines</button>
