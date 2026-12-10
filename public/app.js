@@ -262,32 +262,71 @@ const copy = async (text, b) => { try { await navigator.clipboard.writeText(text
 $('pplCopy').onclick = () => copy($('pplUrl').value, $('pplCopy'));
 $('lsAll').onclick = () => playFrom(LINES, 0); $('lsStop').onclick = stopSeq; $('lsFresh').onclick = loadAll; $('lsOnly').onchange = renderListen;
 
-// ---- arranging the screen (wide screens only): the list, the script page and the recording tools can be put in any
-// order by dragging an area's ⠿ handle onto another area, and the settings bar dragged to the bottom or back to the top.
-// With the keyboard: focus a handle and press the arrow keys. The arrangement is remembered in this browser.
-const WIDE = matchMedia('(min-width: 1250px)'), COLS = { side: '19rem', stage: '1fr', tools: '26rem' };
-let LAY = { order: ['side', 'stage', 'tools'], bar: 'top' }, dragging = '';
-try { const l = JSON.parse(mem('layout')); if (l && [...l.order].sort().join() === 'side,stage,tools' && ['top', 'bottom'].includes(l.bar)) LAY = { order: l.order, bar: l.bar }; } catch (e) {}
+// ---- arranging the screen (wide screens only). The list of lines, the script page and the recording tools are three
+// areas. Drag an area's ⠿ handle onto the left or right edge of another area to stand beside it, or onto its top or
+// bottom half to share its column. Drag the edge between two columns to change a width, and the edge between two
+// stacked areas to change a height. The settings bar can be dragged to the bottom and back. Everything also works
+// with the arrow keys on a focused handle or edge, and the arrangement is remembered in this browser.
+const WIDE = matchMedia('(min-width: 1250px)'), PANES = ['side', 'stage', 'tools'], COLW = { side: '19rem', tools: '26rem' };
+const fresh0 = () => ({ cols: [['side'], ['stage'], ['tools']], bar: 'top', w: {}, f: {} });
+let LAY = fresh0(), dragging = '';
+try { const l = JSON.parse(mem('layout')), num = (o, lo, hi) => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => PANES.includes(k) && Number.isFinite(v) && v >= lo && v <= hi));
+  if (Array.isArray(l.cols) && l.cols.every(Array.isArray) && l.cols.flat().sort().join() === 'side,stage,tools' && l.cols.every(c => c.length) && ['top', 'bottom'].includes(l.bar)) LAY = { cols: l.cols, bar: l.bar, w: num(l.w, 180, 900), f: num(l.f, 0.05, 20) }; } catch (e) {}
+const keepLay = () => mem('layout', JSON.stringify(LAY));
+// puts every area on body's grid. Rows: one line wherever any column is divided, so columns can be split differently.
+function place() {
+  const b = document.body, wide = WIDE.matches, std = JSON.stringify(LAY) === JSON.stringify(fresh0());
+  $('layReset').hidden = std || !wide; b.classList.toggle('barlow', wide && LAY.bar === 'bottom');
+  if (!wide) { for (const k of ['grid-template-areas', 'grid-template-rows', 'grid-template-columns', '--row']) b.style.removeProperty(k); for (const e of [$('bar'), $('coach'), ...PANES.map($)]) e.style.gridArea = ''; return; }
+  const r4 = v => Math.round(v * 1e4) / 1e4, spans = {}, cuts = new Set([0, 1]);
+  for (const c of LAY.cols) { const t = c.reduce((a, p) => a + (LAY.f[p] || 1), 0); let at = 0; for (const p of c) { const end = r4(at + (LAY.f[p] || 1) / t); spans[p] = [r4(at), p === c.at(-1) ? 1 : end]; cuts.add(spans[p][1]); at = end; } }
+  const lines = [...cuts].sort((x, y) => x - y), tracks = lines.slice(1).map((v, i) => `minmax(0, ${r4(v - lines[i])}fr)`).join(' '), off = LAY.bar === 'top' ? 3 : 2, n = lines.length - 1;
+  b.style.gridTemplateAreas = 'none'; b.style.gridTemplateRows = LAY.bar === 'top' ? `auto auto ${tracks}` : `auto ${tracks} auto`;
+  b.style.gridTemplateColumns = LAY.cols.map(c => c.includes('stage') ? 'minmax(22rem, 1fr)' : LAY.w[c[0]] ? LAY.w[c[0]] + 'px' : COLW[c[0]]).join(' ');
+  $('bar').style.gridArea = `${LAY.bar === 'top' ? 1 : off + n} / 1 / auto / -1`; $('coach').style.gridArea = `${LAY.bar === 'top' ? 2 : 1} / 1 / auto / -1`; b.style.setProperty('--row', `${off} / ${off + n}`);
+  LAY.cols.forEach((c, ci) => c.forEach(p => { $(p).style.gridArea = `${off + lines.indexOf(spans[p][0])} / ${ci + 1} / ${off + lines.indexOf(spans[p][1])} / ${ci + 2}`; }));
+  for (const z of document.querySelectorAll('.sizer')) z.style.gridArea = z.dataset.above ? $(z.dataset.above).style.gridArea : `${off} / ${+z.dataset.col + 1} / ${off + n} / ${+z.dataset.col + 2}`;
+}
+// rebuilds the draggable edges for the current arrangement, then places everything
 function arrange() {
-  const std = LAY.order.join() === 'side,stage,tools' && LAY.bar === 'top', b = document.body, mid = `"coach coach coach" auto "${LAY.order.join(' ')}" 1fr`;
-  $('layReset').hidden = std || !WIDE.matches; b.classList.toggle('barlow', WIDE.matches && LAY.bar === 'bottom');
-  b.style.gridTemplate = std || !WIDE.matches ? '' : (LAY.bar === 'top' ? `"bar bar bar" auto ${mid}` : `${mid} "bar bar bar" auto`) + ' / ' + LAY.order.map(a => COLS[a]).join(' ');
-  b.style.setProperty('--row', WIDE.matches && LAY.bar === 'bottom' ? 2 : 3);
+  document.querySelectorAll('.sizer').forEach(z => z.remove()); const stageCol = LAY.cols.findIndex(c => c.includes('stage'));
+  const edge = (cls, label, data, onDrag, onKey, onReset) => { const z = el('div', 'sizer ' + cls); Object.assign(z.dataset, data); z.tabIndex = 0; z.setAttribute('role', 'separator'); z.setAttribute('aria-label', label); z.title = label + ': drag, or use the arrow keys. Double-click to put it back.';
+    z.onpointerdown = e => { const move = onDrag(e); z.setPointerCapture(e.pointerId); z.classList.add('on'); e.preventDefault(); z.onpointermove = m => { move(m); place(); }; z.onpointerup = z.onpointercancel = () => { z.onpointermove = null; z.classList.remove('on'); keepLay(); }; };
+    z.onkeydown = e => { if (!onKey(e.key)) return; e.preventDefault(); e.stopPropagation(); place(); keepLay(); }; z.ondblclick = () => { onReset(); place(); keepLay(); }; document.body.append(z); };
+  LAY.cols.forEach((c, ci) => {
+    if (ci !== stageCol) { const dir = ci > stageCol ? -1 : 1, others = () => LAY.cols.reduce((a, o, oi) => a + (oi !== ci && oi !== stageCol ? $(o[0]).offsetWidth : 0), 0);
+      const set = w => { for (const p of c) LAY.w[p] = Math.round(Math.max(180, Math.min(w, innerWidth - others() - 352, 900))); };
+      edge(dir < 0 ? 'left' : '', 'Width of this column', { col: ci }, e => { const x0 = e.clientX, w0 = $(c[0]).offsetWidth; return m => set(w0 + (m.clientX - x0) * dir); },
+        k => { const d = { ArrowLeft: -16, ArrowRight: 16 }[k]; if (d) set($(c[0]).offsetWidth + d * dir); return d; }, () => { for (const p of c) delete LAY.w[p]; }); }
+    c.slice(0, -1).forEach((p, i) => { const q = c[i + 1], set = ha => { const hp = $(p).offsetHeight, hq = $(q).offsetHeight, t = (LAY.f[p] || 1) + (LAY.f[q] || 1), h = Math.max(110, Math.min(ha, hp + hq - 110)); LAY.f[p] = t * h / (hp + hq); LAY.f[q] = t - LAY.f[p]; };
+      edge('h', 'Height of these two areas', { above: p }, e => { const y0 = e.clientY, h0 = $(p).offsetHeight; return m => set(h0 + m.clientY - y0); },
+        k => { const d = { ArrowUp: -16, ArrowDown: 16 }[k]; if (d) set($(p).offsetHeight + d); return d; }, () => { const t = (LAY.f[p] || 1) + (LAY.f[q] || 1); LAY.f[p] = LAY.f[q] = t / 2; }); });
+  });
+  place();
 }
-function move(pane, to) {      // to: another area's name (swap places), or 'top' / 'bottom' for the bar
-  if (pane === 'bar') LAY.bar = to; else { const i = LAY.order.indexOf(pane), j = LAY.order.indexOf(to); if (i < 0 || j < 0) return; LAY.order[i] = to; LAY.order[j] = pane; }
-  mem('layout', JSON.stringify(LAY)); arrange();
+// moves an area next to another one: 'left' / 'right' = a column of its own beside it, 'above' / 'below' = sharing its column
+function move(pane, target, where) {
+  if (pane === 'bar') LAY.bar = where; else { if (pane === target) return;
+    LAY.cols = LAY.cols.map(c => c.filter(p => p !== pane)).filter(c => c.length); const ci = LAY.cols.findIndex(c => c.includes(target)), ri = LAY.cols[ci].indexOf(target);
+    if (where === 'left' || where === 'right') LAY.cols.splice(ci + (where === 'right'), 0, [pane]); else LAY.cols[ci].splice(ri + (where === 'below'), 0, pane); }
+  keepLay(); arrange();
 }
+const landing = e => { const t = dragging && dragging !== 'bar' ? e.target.closest('#side, #stage, #tools') : null; if (!t || t.id === dragging) return null;
+  const r = t.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height; return [t, x < 0.25 ? 'left' : x > 0.75 ? 'right' : y < 0.5 ? 'above' : 'below']; };
+const unmark = () => PANES.forEach(p => $(p).classList.remove('to-left', 'to-right', 'to-above', 'to-below'));
 document.querySelectorAll('.grip').forEach(g => { const pane = g.dataset.pane;
   g.ondragstart = e => { dragging = pane; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', pane); e.dataTransfer.setDragImage($(pane), 30, 20); };
-  g.ondragend = () => { dragging = ''; document.querySelectorAll('.dropon').forEach(x => x.classList.remove('dropon')); };
-  g.onkeydown = e => { const i = LAY.order.indexOf(pane), d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (pane === 'bar' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) move('bar', e.key === 'ArrowDown' ? 'bottom' : 'top'); else if (d && LAY.order[i + d]) move(pane, LAY.order[i + d]); else return;
-    e.preventDefault(); e.stopPropagation(); g.focus(); }; });
-const dropPane = e => dragging && dragging !== 'bar' ? e.target.closest('#side, #stage, #tools') : null;
-document.addEventListener('dragover', e => { if (!dragging) return; e.preventDefault(); const t = dropPane(e); document.querySelectorAll('.dropon').forEach(x => x.classList.toggle('dropon', x === t)); if (t && t.id !== dragging) t.classList.add('dropon'); });
-document.addEventListener('drop', e => { if (!dragging) return; e.preventDefault(); const t = dropPane(e); if (dragging === 'bar') move('bar', e.clientY > innerHeight / 2 ? 'bottom' : 'top'); else if (t) move(dragging, t.id); });
-$('layReset').onclick = () => { LAY = { order: ['side', 'stage', 'tools'], bar: 'top' }; mem('layout', JSON.stringify(LAY)); arrange(); };
+  g.ondragend = () => { dragging = ''; unmark(); };
+  g.onkeydown = e => { const ci = LAY.cols.findIndex(c => c.includes(pane)), col = LAY.cols[ci] || [], ri = col.indexOf(pane), side = { ArrowLeft: -1, ArrowRight: 1 }[e.key], up = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (pane === 'bar' && up) move('bar', '', up > 0 ? 'bottom' : 'top');
+    else if (pane !== 'bar' && side && col.length > 1) move(pane, col[ri ? 0 : 1], side < 0 ? 'left' : 'right');      // out of a shared column, into its own
+    else if (pane !== 'bar' && side && LAY.cols[ci + side]) move(pane, LAY.cols[ci + side][0], side < 0 ? 'left' : 'right');      // past the neighbouring column
+    else if (pane !== 'bar' && up && col[ri + up]) move(pane, col[ri + up], up < 0 ? 'above' : 'below');      // up or down inside a shared column
+    else if (pane !== 'bar' && up && col.length === 1 && LAY.cols.length > 1) move(pane, (LAY.cols[ci - 1] || LAY.cols[ci + 1]).at(up < 0 ? 0 : -1), up < 0 ? 'above' : 'below');      // join the neighbouring column
+    else return; e.preventDefault(); e.stopPropagation(); g.focus(); }; });
+document.addEventListener('dragover', e => { if (!dragging) return; e.preventDefault(); unmark(); const l = landing(e); if (l) l[0].classList.add('to-' + l[1]); });
+document.addEventListener('drop', e => { if (!dragging) return; e.preventDefault(); unmark(); const l = landing(e); if (dragging === 'bar') move('bar', '', e.clientY > innerHeight / 2 ? 'bottom' : 'top'); else if (l) move(dragging, l[0].id, l[1]); });
+$('layReset').onclick = () => { LAY = fresh0(); keepLay(); arrange(); };
 WIDE.addEventListener('change', arrange); arrange();
 
 // ---- microphone: raw 48 kHz mono, with the browser's own echo, noise and gain processing switched off
