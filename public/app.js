@@ -190,10 +190,11 @@ async function owner(op) { const s = sel; sel = null; stopSeq(); try { await api
 function renderListen() {
   const people = Object.keys(ALL), voiced = LINES.filter(best).length, out = [], btn = (cls, label, fn) => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; }; let sec = null;
   $('lsSum').textContent = `${voiced} of ${LINES.length} lines have a recording` + (voiced < LINES.length ? `, ${LINES.length - voiced} still to record.` : '. The script is complete.');
+  $('lsOwner').hidden = !CFG.admin;
   $('lsWho').replaceChildren(...people.map(r => el('span', '', `${nice(r)}: ${Object.keys(ALL[r].kept).length} lines`))); $('lsAll').disabled = !voiced;
   for (const l of LINES.filter(l => !$('lsOnly').checked || best(l))) {
     if ((l.section || '') !== sec) { sec = l.section || ''; const h = el('div', 'lsec'), part = LINES.filter(x => (x.section || '') === sec);
-      h.append(el('p', 'slug', sec || 'Lines')); if (l.scene) h.append(el('p', 'sc', l.scene)); if (part.some(best)) h.append(btn('small', '▶ Play this part', () => playFrom(part, 0))); out.push(h); }
+      h.append(el('p', 'slug', sec || 'Lines')); if (l.scene) h.append(el('p', 'sc', l.scene)); if (part.some(best)) h.append(btn('small', '▶ Play the recordings of this part', () => playFrom(part, 0))); out.push(h); }
     const d = el('div', 'll' + (best(l) ? '' : ' none')), row = el('div', 'row'); d.dataset.id = l.id; d.append(el('b', '', l.character), el('p', '', l.line));
     for (const r of people) { const k = ALL[r].kept[l.id], tk = !k ? [] : CFG.admin ? ALL[r].takes[l.id] || [] : [{ take: k }];
       for (const t of tk) row.append(btn('small' + (sel && sel.rec === r && sel.take === t.take ? ' sel' : ''), '▶ ' + nice(r) + (tk.length > 1 ? ', take ' + +t.take.match(/_take(\d+)_/)[1] + (t.take === k ? ' ✓' : '') : ''),

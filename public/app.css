@@ -134,7 +134,7 @@ body.listening #side, body.listening main, body.listening #coach, body.listening
 #listen { grid-column: 1 / -1; grid-row: 3; overflow: auto; min-height: 0; padding: 0 1.6rem 2rem; display: grid; gap: 1rem; justify-items: center; align-content: start; }
 #lsHead, #lsPage { width: min(100%, 46rem); }
 #lsHead { display: grid; gap: .6rem; position: sticky; top: 0; z-index: 2; background: var(--booth); padding: 1.2rem 0 .7rem; box-shadow: 0 14px 14px -6px var(--booth); }
-#lsSum { color: var(--dim); } #lsWho { display: flex; gap: .5rem; flex-wrap: wrap; } #lsWho:empty, #lsMsg:empty { display: none; }
+#lsSum, #lsOwner { color: var(--dim); } #lsOwner { font-size: .87rem; } #lsWho { display: flex; gap: .5rem; flex-wrap: wrap; } #lsWho:empty, #lsMsg:empty { display: none; }
 #lsWho span { border: 1px solid var(--edge); border-radius: 99px; padding: 0 .65rem; font-size: .85rem; color: var(--dim); }
 #lsPage { background: var(--paper); color: var(--type); font: 1rem/1.5 var(--script); border-radius: 3px; padding: 2rem clamp(1.1rem, 5vw, 3.2rem); box-shadow: 0 1px 0 #fff inset, 0 18px 40px -18px #000; }
 #lsPage button { font: .8rem var(--ui); color: var(--type); background: none; border-color: #c9c5ba; } #lsPage button.sel { border-color: var(--type); } #lsPage button.danger { color: #b3261e; }
