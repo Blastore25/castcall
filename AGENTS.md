@@ -17,7 +17,8 @@ game-ready audio. There is one code base: `lib/core.mjs` serves both versions.
 
 ## Rules you must follow
 
-- **Secrets.** Never open, print, log or commit `.env` or `.castcall/`. Never ask the user to paste a key or code
+- **Secrets.** Never open, print, log or commit `.env`, `.env.local` (Vercel's CLI writes a storage token there) or
+  `.castcall/`. Never ask the user to paste a key or code
   into the chat: tell them which file and line to put it in. The scripts in `tools/` read secrets for you and never
   print them. Do not run `node tools/codes.mjs` with no arguments unless the user asks to see the links: its output
   contains personal access codes, which are for the user to send privately.
@@ -137,7 +138,7 @@ npx vercel link --yes                                        # creates a new Ver
 npx vercel blob create-store castcall --access private --yes # a private store, connected to the project
 node tools/setup.mjs                                         # writes .env with a random ADMIN_CODE (never shown)
 node tools/setup.mjs vercel-env                              # copies ADMIN_CODE to the Vercel project, without showing it
-npx vercel deploy --prod                                     # prints the address
+npx vercel deploy --prod --yes                               # prints the address
 ```
 
 Then:
@@ -147,6 +148,10 @@ Then:
 3. `node tools/codes.mjs add Maria Tom` gives each person their own code.
 4. Tell the user to run `node tools/codes.mjs` themselves to see each person's link, and to send each link privately.
 5. Check it: open the address without a code (it must ask for one), then `node tools/pull.mjs my-game` (it must answer).
+
+`npx vercel link` also adds two lines to `.gitignore` and writes `.env.local`; both are expected. Leave
+`"framework": null` in `vercel.json`: without it Vercel takes `server.mjs` (the local recorder) for the app and every
+request fails with `FUNCTION_INVOCATION_FAILED`. These commands were last run end to end with Vercel CLI 68.9.
 
 `node tools/codes.mjs remove Tom` shuts one person out. If a command above fails because Vercel's CLI has changed,
 read `npx vercel <command> --help` rather than guessing, and never work around a failure by making the store public.

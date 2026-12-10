@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { make, validateLines, validateProject } from '../lib/core.mjs';
 import { fsStore } from '../lib/fs-store.mjs';
 import { wav, LINES, PROJECT, tmpProjects, memStore, hash } from './helpers.mjs';
@@ -95,4 +95,8 @@ test('script and project checks', () => {
   const bad = validateLines([{ id: 'A', character: 'X', line: 'hi' }, { id: 'A', character: '', line: 'hi', intensity: 11 }, 'nope']);
   assert.equal(bad.length, 4); assert.match(bad[0], /used twice/);
   assert.equal(validateProject({ name: 'G', cast: ['a b'], theme: { accent: 'red' } }).length, 2);
+});
+
+test('vercel.json tells Vercel there is no framework', () => {      // otherwise Vercel deploys server.mjs as the app and every request fails
+  assert.equal(JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')).framework, null);
 });
