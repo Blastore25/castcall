@@ -241,7 +241,6 @@ async function makeLink(name) {
   LINKED = (await api('addcode', {}, { body: JSON.stringify({ name, hash }) })).people;
   if (!(CFG.project.cast || []).includes(name)) await saveProject(pj => pj.cast.push(name)); else renderPeople();
   $('pplFor').textContent = `${nice(name)}’s personal link. Send it to them privately:`; $('pplUrl').value = `${location.origin}/?project=${PROJECT}#code=${code}`; $('pplLink').hidden = false; $('pplUrl').scrollIntoView({ block: 'nearest' });
-  $('pplLink').dataset.invite = `Hi ${nice(name)},\n\nHere is your personal link to record your lines for ${CFG.project.name}:\n${$('pplUrl').value}\n\nOpen it in a browser on a phone or a computer with a microphone. There is nothing to install and no account to make. The link is yours alone, so please do not pass it on.`;
 }
 function renderPeople() {
   const names = [...new Set([...CFG.cast, ...LINKED, ...Object.keys(ALL)])], sg = CFG.project.suggest || {}, cloud = CFG.mode === 'cloud', btn = (label, fn, cls = 'small') => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
@@ -258,8 +257,7 @@ function renderPeople() {
 }
 $('pplAdd').onclick = () => { const n = slug($('pplName').value); if (!n) return; $('pplName').value = ''; if (CFG.cast.includes(n)) return renderPeople(); saveProject(pj => pj.cast.push(n)).catch(pplFail); };
 const copy = async (text, b) => { try { await navigator.clipboard.writeText(text); const t = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = t; }, 1500); } catch (e) { $('pplUrl').select(); $('pplMsg').textContent = 'Could not copy by itself: the link is selected, press Ctrl+C.'; } };
-$('pplCopy').onclick = () => copy($('pplUrl').value, $('pplCopy')); $('pplInvite').onclick = () => copy($('pplLink').dataset.invite, $('pplInvite'));
-$('pplMail').onclick = () => { location.href = 'mailto:?subject=' + encodeURIComponent('Your recording link for ' + CFG.project.name) + '&body=' + encodeURIComponent($('pplLink').dataset.invite); };
+$('pplCopy').onclick = () => copy($('pplUrl').value, $('pplCopy'));
 $('lsAll').onclick = () => playFrom(LINES, 0); $('lsStop').onclick = stopSeq; $('lsFresh').onclick = loadAll; $('lsOnly').onchange = renderListen;
 
 // ---- microphone: raw 48 kHz mono, with the browser's own echo, noise and gain processing switched off

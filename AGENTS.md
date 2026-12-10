@@ -28,6 +28,10 @@ game-ready audio. There is one code base: `lib/core.mjs` serves both versions.
   project to a public repository unless they ask.
 - **Voices need consent.** Do not run `tools/convert-voice.mjs`, or clone or imitate any voice, unless the user
   confirms the three points at the top of that file. Never target a real person's voice without written permission.
+- **What the owner changes in the page wins over the files.** Online, the owner can add people and change who plays
+  whom in the page. Before you edit `cast` or `suggest` in `project.json`, or push, run `node tools/pull.mjs my-game`
+  so you start from their version. `push.mjs` refuses to undo their changes; never add `--overwrite` unless the user
+  asks for this computer's version to win.
 - **Recorded takes are never edited.** All audio made from them goes under `processed/`.
 - Do not weaken the checks in `lib/core.mjs`, the Content Security Policy in `public/index.html`, or `.gitignore`.
 
@@ -168,7 +172,7 @@ Then:
 4. Tell the user to run `node tools/codes.mjs` themselves to see each person's link, and to send each link privately.
    Also tell them to run `node tools/codes.mjs owner` for their own owner link, and never to share that one. With it
    they can do steps 3 and 4 in the page instead ("Cast and recordings", then "Cast and links"): add a person, choose
-   who plays which character, make a link and copy it or put it in an email. Neither command is for you to run:
+   who plays which character, make a link and copy it. Neither command is for you to run:
    their output is a key.
 5. Check it. Without a code the recorder must refuse:
    `curl -s -o /dev/null -w '%{http_code}' 'https://<the address>/api/index?op=projects'` must print `401` (the page
