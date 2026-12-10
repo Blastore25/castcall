@@ -9,7 +9,7 @@ import { words } from '../tools/transcribe.mjs';
 import { validateLines } from '../lib/core.mjs';
 import { measure } from '../lib/audio.mjs';
 import { start } from '../server.mjs';
-import { wav, tmpProjects } from './helpers.mjs';
+import { wav, tmpProjects, PROJECT } from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 // not spawnSync: one test runs a server in this process, and a blocked process could not answer the tool it is waiting for
@@ -54,6 +54,14 @@ test('online round trip: push a script, hand out codes, record, pull, process', 
     r = await run('codes.mjs', ['add', 'Ana', 'Ben'], env); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /Ana, Ben/);
     const codes = JSON.parse(readFileSync(mine + '/codes.json', 'utf8')); assert.ok(!r.stdout.includes(codes.Ana), 'adding a code does not print it');
     assert.match((await run('codes.mjs', [], env)).stdout, new RegExp('#code=' + codes.Ana));
+    assert.match((await run('codes.mjs', ['owner'], env)).stdout, /#admin=adm-1234/);
+    // the owner adds a person and changes who plays whom in the app: the tools must not undo either
+    const admin = (op, params, body) => fetch(url + '/api/index?' + new URLSearchParams({ op, ...params }), { method: 'POST', body, headers: { 'x-admin': 'adm-1234' } });
+    await admin('addcode', {}, JSON.stringify({ name: 'Cy', hash: 'a'.repeat(64) })); await admin('put', { project: 'game', file: 'project.json' }, JSON.stringify({ ...PROJECT, cast: ['Ana', 'Ben', 'Cy'], suggest: { Captain: 'Ana', Medic: 'Cy' } }));
+    assert.match((await run('codes.mjs', [], env)).stdout, /made in the app[^\n]*: Cy/);
+    r = await run('push.mjs', ['game'], env); assert.equal(r.status, 1); assert.match(r.stderr, /different online/);
+    r = await run('codes.mjs', ['add', 'Ana'], env); assert.match(r.stdout, /Ana, Ben, Cy|Ben, Cy, Ana/, 'adding one person keeps the others');
+    Object.assign(codes, JSON.parse(readFileSync(mine + '/codes.json', 'utf8')));
 
     const post = (who, params, body) => fetch(url + '/api/index?' + new URLSearchParams({ project: 'game', recorder: who, ...params }), { method: 'POST', body, headers: { 'x-code': codes[who] } });
     assert.equal((await fetch(url + '/api/index?op=open&project=game')).status, 401);
@@ -64,6 +72,8 @@ test('online round trip: push a script, hand out codes, record, pull, process', 
 
     r = await run('codes.mjs', ['remove', 'Ben'], env); assert.equal(r.status, 0, r.stderr);
     r = await run('pull.mjs', ['game'], env); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /3 new takes/);
+    assert.equal(JSON.parse(readFileSync(mine + '/game/project.json', 'utf8')).suggest.Medic, 'Cy', 'pull brings the in-app casting home');
+    assert.equal((await run('push.mjs', ['game'], env)).status, 0, 'and then push goes through');
     assert.match((await run('pull.mjs', ['game'], env)).stdout, /0 new takes/, 'pulling again downloads nothing');
     assert.ok(existsSync(mine + '/game/recordings/Ana/room_tone.wav'));
 

@@ -166,6 +166,10 @@ Then:
    name their takes are filed under, so use the names in `cast` and `suggest`. A person can listen to everyone's
    chosen takes but can only record, choose and delete under their own name.
 4. Tell the user to run `node tools/codes.mjs` themselves to see each person's link, and to send each link privately.
+   Also tell them to run `node tools/codes.mjs owner` for their own owner link, and never to share that one. With it
+   they can do steps 3 and 4 in the page instead ("Cast and recordings", then "Cast and links"): add a person, choose
+   who plays which character, make a link and copy it or put it in an email. Neither command is for you to run:
+   their output is a key.
 5. Check it. Without a code the recorder must refuse:
    `curl -s -o /dev/null -w '%{http_code}' 'https://<the address>/api/index?op=projects'` must print `401` (the page
    itself loads for anyone and then asks for the code). With the admin code it must answer:
@@ -200,8 +204,19 @@ node tools/report.mjs my-game      # lists lines the cast worded differently fro
 ```
 
 To hear takes without downloading, the user opens the recorder and presses "Listen to the cast". Online they see
-every take, and can choose or delete any, only with the owner link: the address followed by `#admin=` and the
-`ADMIN_CODE` from `.env`. Tell them how to build that link; do not build or print it yourself.
+every take, and can choose or delete any, only with the owner link (`node tools/codes.mjs owner`, run by them). That
+view also marks the takes that arrived since they last looked.
+
+**The cast and who plays whom can change in the page**, so the online copy is the truth for those two settings.
+`pull.mjs` and `sync.mjs` bring them into `project.json`. `push.mjs` refuses to send a `project.json` whose cast or
+`suggest` differs from the online one: run `pull.mjs` first. Use `push.mjs my-game --overwrite` only when the user
+wants this computer's version to win.
+
+**To be told when someone records** (optional): the user makes an "incoming webhook" in their own Discord or Slack
+channel and pastes its address after `NOTIFY_WEBHOOK=` in `.env` themselves (it is a secret: do not ask for it in
+the chat). Then run `node tools/setup.mjs vercel-env` and `npx vercel deploy --prod --yes`. The channel gets one
+message when a person starts recording and one when they have recorded every line of the characters suggested for
+them. Without a webhook, ask the user how often they want you to run `sync.mjs`.
 
 - `projects/my-game/processed/<Name>/<id>.wav` is each person's chosen take of each line, processed (48 kHz, mono,
   16-bit, about -16 LUFS).

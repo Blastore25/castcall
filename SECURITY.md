@@ -34,6 +34,14 @@ network cannot reach it. There are no codes: whoever can use the computer can us
 
 - **Guessing is not rate-limited.** The codes are long enough that guessing is not practical, but there is no
   lock-out. If you need one, put Vercel's firewall or Vercel Authentication in front of the project.
+- **The owner link is the admin code in a link.** Whoever has it can do everything in the recorder. `tools/codes.mjs
+  owner` prints it for you alone; open it on your own devices and send it to nobody. A browser that opened it
+  remembers it until you clear that site's data.
+- **A link made in the page is shown once.** The code is made in your browser and only its fingerprint is sent, so
+  nobody, including you, can look it up later; make a new one if it is lost. "Write an email" hands the text to your
+  own mail program; CastCall sends no email and stores no addresses.
+- **A notification webhook address is a secret.** Anyone who has it can post in that channel. It lives in `.env` and
+  in your Vercel project's settings. The messages contain a person's name and the project's name, nothing else.
 - **Anyone with a valid code can read the script and hear every chosen take of the project.** Give codes only to
   people you trust with both. A code records, chooses and deletes only under its own name, so someone who gets
   hold of another person's link can act as that person until you remove the code.

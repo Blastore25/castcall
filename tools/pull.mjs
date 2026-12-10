@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 // Downloads everything recorded online for a project into projects/<project>/recordings/:   node tools/pull.mjs my-game
 // Safe to run again: it only fetches takes that are not here yet. Takes deleted online are left alone here.
+// It also brings the cast and who plays whom into project.json when the owner changed them in the app.
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { SAFE, TAKE } from '../lib/core.mjs';
-import { PROJECTS, projectArg, online, readJson } from '../lib/local.mjs';
+import { PROJECTS, projectArg, online, readJson, casting } from '../lib/local.mjs';
 
 const p = projectArg(), all = await online('export', { project: p }); let fresh = 0, total = 0;
+const pjFile = `${PROJECTS}/${p}/project.json`, mine = readJson(pjFile), theirs = (await online('open', { project: p })).project;
+if (mine && casting(mine) !== casting(theirs)) { writeFileSync(pjFile, JSON.stringify({ ...mine, cast: theirs.cast || [], suggest: theirs.suggest || {} }, null, 1) + '\n'); console.log('project.json: cast and who plays whom updated from the app.'); }
 for (const [rec, cloud] of Object.entries(all)) {
   if (!SAFE.test(rec)) continue;      // names and file names from the server are checked before they become paths
   const dir = `${PROJECTS}/${p}/recordings/${rec}/`; mkdirSync(dir + 'takes', { recursive: true });

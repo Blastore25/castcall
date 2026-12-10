@@ -44,13 +44,17 @@ async function openProject(s) {
   if (th.background) root.setProperty('--booth', th.background); else root.removeProperty('--booth');
   if (th.accent) { root.setProperty('--marker', th.accent); const [r, g, b] = [1, 3, 5].map(i => parseInt(th.accent.slice(i, i + 2), 16)); root.setProperty('--on-marker', r * 0.299 + g * 0.587 + b * 0.114 > 140 ? '#1b1a17' : '#ffffff'); }
   else { root.removeProperty('--marker'); root.removeProperty('--on-marker'); }
-  if (CFG.me) $('who').replaceChildren(new Option(nice(CFG.me), CFG.me));      // a personal link records under its own name only
-  else { $('who').replaceChildren(new Option('Choose…', ''), ...CFG.cast.map(n => new Option(nice(n), n)), new Option('Someone else…', '+')); if (CFG.cast.includes(mem('who'))) $('who').value = mem('who'); }
+  fillWho(mem('who'));
   charList(); if ([...$('char').options].some(o => o.value === pmem('char'))) $('char').value = pmem('char');
   $('auto').checked = mem('auto') === '1';
   $('badge').textContent = (CFG.mode === 'cloud' ? 'Online: takes upload by themselves.' : 'Takes are saved on this computer.') + (CFG.admin && CFG.mode === 'cloud' ? ' Owner link: you can choose and delete anyone’s takes.' : '');
+  SEEN = pmem('seen') || ''; lsLabel(); if (CFG.admin) api('everyone').then(a => { ALL = a; lsLabel(); }).catch(() => {});
   if ($('listen').hidden) setup(1); else loadAll();
   if (CFG.me && step === 1) $('coachBtn').click();
+}
+function fillWho(keep) {
+  if (CFG.me) return $('who').replaceChildren(new Option(nice(CFG.me), CFG.me));      // a personal link records under its own name only
+  $('who').replaceChildren(new Option('Choose…', ''), ...CFG.cast.map(n => new Option(nice(n), n)), new Option('Someone else…', '+')); if (CFG.cast.includes(keep)) $('who').value = keep;
 }
 // once a person is chosen, the characters suggested for them are listed first and marked
 function charList() {
@@ -181,7 +185,11 @@ $('plSeek').onchange = () => { if (player.duration) player.currentTime = $('plSe
 
 // ---- Listen: the whole script in order with everyone's chosen takes, to hear how the scenes sound together.
 // With the owner link (or on your own computer) every take is listed, and any of them can be chosen or deleted.
-let ALL = {}, seq = 0, sel = null, nowId = '';
+let ALL = {}, seq = 0, sel = null, nowId = '', SEEN = '', LINKED = [];
+// the owner sees which takes arrived since they last opened this view (remembered in this browser, per project)
+const fresh = r => Object.values(ALL[r].takes || {}).flat().filter(t => t.time > SEEN).length;
+function lsLabel() { const n = $('listen').hidden && SEEN ? Object.keys(ALL).reduce((a, r) => a + fresh(r), 0) : 0;
+  $('listenBtn').textContent = !$('listen').hidden ? 'Back to recording' : (CFG.admin ? 'Cast and recordings' : 'Listen to the cast') + (n ? ` (${n} new)` : ''); }
 const best = l => { const rs = Object.keys(ALL).filter(r => ALL[r].kept[l.id]), sg = (CFG.project.suggest || {})[l.character]; return rs.includes(sg) ? sg : rs[0]; };      // whose take plays for a line
 function mark(id) { nowId = id; document.querySelectorAll('#lsPage .ll').forEach(d => { d.classList.toggle('on', d.dataset.id === id); if (id && d.dataset.id === id) d.scrollIntoView({ block: 'nearest' }); }); }
 function stopSeq() { seq++; player.pause(); mark(''); }
@@ -191,19 +199,20 @@ async function hear(l, rec, take, then) {
   player.addEventListener('ended', () => { if (seq !== my) return; if (then) then(); else mark(''); }, { once: true });
 }
 function playFrom(list, i) { for (; i < list.length; i++) { const l = list[i], r = best(l); if (r) return hear(l, r, ALL[r].kept[l.id], () => playFrom(list, i + 1)); } mark(''); }
-async function loadAll() { try { $('lsMsg').textContent = ''; ALL = await api('everyone'); renderListen(); } catch (e) { if (e.message !== 'access code needed') $('lsMsg').textContent = 'Problem: ' + e.message; } }
+async function loadAll() { try { $('lsMsg').textContent = ''; ALL = await api('everyone'); if (CFG.admin && CFG.mode === 'cloud') LINKED = (await api('people')).people; renderListen(); pmem('seen', new Date().toISOString()); } catch (e) { if (e.message !== 'access code needed') $('lsMsg').textContent = 'Problem: ' + e.message; } }
 async function owner(op) { const s = sel; sel = null; stopSeq(); try { await api(op, { recorder: s.rec, id: s.id, take: s.take }, { body: '' }); } catch (e) { $('lsMsg').textContent = 'Problem: ' + e.message; } await loadAll(); }
 function renderListen() {
   const people = Object.keys(ALL), voiced = LINES.filter(best).length, out = [], btn = (cls, label, fn) => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; }; let sec = null;
-  $('lsSum').textContent = `${voiced} of ${LINES.length} lines have a recording` + (voiced < LINES.length ? `, ${LINES.length - voiced} still to record.` : '. The script is complete.');
-  $('lsOwner').hidden = !CFG.admin;
+  const news = SEEN ? people.filter(fresh).map(r => `${nice(r)} ${fresh(r)}`) : [];
+  $('lsSum').textContent = `${voiced} of ${LINES.length} lines have a recording` + (voiced < LINES.length ? `, ${LINES.length - voiced} still to record.` : '. The script is complete.') + (news.length ? ` New takes since you last looked: ${news.join(', ')}.` : '');
+  $('lsOwner').hidden = !CFG.admin; $('ppl').hidden = !CFG.admin; if (CFG.admin) renderPeople();
   $('lsWho').replaceChildren(...people.map(r => el('span', '', `${nice(r)}: ${Object.keys(ALL[r].kept).length} lines`))); $('lsAll').disabled = !voiced;
   for (const l of LINES.filter(l => !$('lsOnly').checked || best(l))) {
     if ((l.section || '') !== sec) { sec = l.section || ''; const h = el('div', 'lsec'), part = LINES.filter(x => (x.section || '') === sec);
       h.append(el('p', 'slug', sec || 'Lines')); if (l.scene) h.append(el('p', 'sc', l.scene)); if (part.some(best)) h.append(btn('small', '▶ Play the recordings of this part', () => playFrom(part, 0))); out.push(h); }
     const d = el('div', 'll' + (best(l) ? '' : ' none')), row = el('div', 'row'); d.dataset.id = l.id; d.append(el('b', '', l.character), el('p', '', l.line));
     for (const r of people) { const k = ALL[r].kept[l.id], tk = !k ? [] : CFG.admin ? ALL[r].takes[l.id] || [] : [{ take: k }];
-      for (const t of tk) row.append(btn('small' + (sel && sel.rec === r && sel.take === t.take ? ' sel' : ''), '▶ ' + nice(r) + (tk.length > 1 ? ', take ' + +t.take.match(/_take(\d+)_/)[1] + (t.take === k ? ' ✓' : '') : ''),
+      for (const t of tk) row.append(btn('small' + (sel && sel.rec === r && sel.take === t.take ? ' sel' : ''), '▶ ' + nice(r) + (tk.length > 1 ? ', take ' + +t.take.match(/_take(\d+)_/)[1] + (t.take === k ? ' ✓' : '') : '') + (SEEN && t.time > SEEN ? ' · new' : ''),
         () => { sel = { rec: r, id: l.id, take: t.take, kept: t.take === k }; renderListen(); hear(l, r, t.take); })); }
     if (!row.childNodes.length) row.append(el('small', '', 'Not recorded yet'));
     d.append(row);
@@ -215,8 +224,42 @@ function renderListen() {
   $('lsPage').replaceChildren(...out); mark(nowId);
 }
 $('listenBtn').onclick = () => { if (!PROJECT || recording || toning) return; const on = $('listen').hidden; stopSeq(); sel = null;
-  $('listen').hidden = !on; document.body.classList.toggle('listening', on); $('listenBtn').textContent = on ? 'Back to recording' : 'Listen to the cast';
+  $('listen').hidden = !on; document.body.classList.toggle('listening', on); if (!on) SEEN = pmem('seen') || ''; lsLabel(); $('pplLink').hidden = true;
   if (on) loadAll(); else if (step > 4) refresh().catch(fail); };
+
+// ---- the owner's panel inside that view: who the cast are, who plays whom, and each person's link.
+// A link's code is made here in the browser; the server is only sent its SHA-256, so the link can be shown just once.
+const twice = (b, fn) => { const t = b.textContent; b.onclick = () => { if (b.dataset.sure) return fn(); b.dataset.sure = 1; b.textContent = 'Really?'; setTimeout(() => { delete b.dataset.sure; b.textContent = t; }, 3000); }; return b; };
+const pplFail = e => { if (e.message !== 'access code needed') $('pplMsg').textContent = 'Problem: ' + e.message; };
+async function saveProject(change) {
+  const pj = structuredClone(CFG.project); pj.cast = pj.cast || []; pj.suggest = pj.suggest || {}; change(pj); $('pplMsg').textContent = '';
+  await api('put', { file: 'project.json' }, { body: JSON.stringify(pj) }); const o = await api('open'); CFG.project = o.project; CFG.cast = o.cast; fillWho(who()); charList(); renderPeople();
+}
+async function makeLink(name) {
+  let code = ''; while (code.length < 14) for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 248 && code.length < 14) code += 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31];
+  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  LINKED = (await api('addcode', {}, { body: JSON.stringify({ name, hash }) })).people;
+  if (!(CFG.project.cast || []).includes(name)) await saveProject(pj => pj.cast.push(name)); else renderPeople();
+  $('pplFor').textContent = `${nice(name)}’s personal link. Send it to them privately:`; $('pplUrl').value = `${location.origin}/?project=${PROJECT}#code=${code}`; $('pplLink').hidden = false; $('pplUrl').scrollIntoView({ block: 'nearest' });
+  $('pplLink').dataset.invite = `Hi ${nice(name)},\n\nHere is your personal link to record your lines for ${CFG.project.name}:\n${$('pplUrl').value}\n\nOpen it in a browser on a phone or a computer with a microphone. There is nothing to install and no account to make. The link is yours alone, so please do not pass it on.`;
+}
+function renderPeople() {
+  const names = [...new Set([...CFG.cast, ...LINKED, ...Object.keys(ALL)])], sg = CFG.project.suggest || {}, cloud = CFG.mode === 'cloud', btn = (label, fn, cls = 'small') => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
+  $('pplList').replaceChildren(...names.map(n => {
+    const d = el('div', 'pp'), mine = LINES.filter(l => sg[l.character] === n), kept = (ALL[n] || {}).kept || {}, last = Object.values((ALL[n] || {}).takes || {}).flat().reduce((m, t) => t.time > m ? t.time : m, '');
+    d.append(el('strong', '', nice(n)), el('span', '', (mine.length ? `${mine.filter(l => kept[l.id]).length} of ${mine.length} of their lines recorded` : `${Object.keys(kept).length} lines recorded`) + (last ? ', last take ' + new Date(last).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '') + (cloud ? LINKED.includes(n) ? '. Has a link.' : '. No link yet.' : '')));
+    if (cloud) d.append(btn(LINKED.includes(n) ? 'Make a new link' : 'Make a link', () => makeLink(n).catch(pplFail)));
+    if (cloud && LINKED.includes(n)) d.append(twice(btn('Cancel their link', null, 'small danger'), async () => { try { LINKED = (await api('removecode', {}, { body: JSON.stringify({ name: n }) })).people; $('pplLink').hidden = true; renderPeople(); } catch (e) { pplFail(e); } }));
+    return d; }), ...(cloud ? [] : [el('p', '', 'Personal links are for the online version. On this computer, each person picks their name under “Recording as”.')]));
+  $('pplChars').replaceChildren(...[...new Set(LINES.map(l => l.character))].map(c => {
+    const lab = el('label', 'pc'), s = el('select'); s.append(new Option('Nobody yet', ''), ...names.map(n => new Option(nice(n), n))); s.value = names.includes(sg[c]) ? sg[c] : '';
+    s.onchange = () => saveProject(pj => { if (s.value) { pj.suggest[c] = s.value; if (!pj.cast.includes(s.value)) pj.cast.push(s.value); } else delete pj.suggest[c]; }).catch(pplFail);
+    lab.append(el('span', '', `${c} (${LINES.filter(l => l.character === c).length} lines)`), s); return lab; }));
+}
+$('pplAdd').onclick = () => { const n = slug($('pplName').value); if (!n) return; $('pplName').value = ''; if (CFG.cast.includes(n)) return renderPeople(); saveProject(pj => pj.cast.push(n)).catch(pplFail); };
+const copy = async (text, b) => { try { await navigator.clipboard.writeText(text); const t = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = t; }, 1500); } catch (e) { $('pplUrl').select(); $('pplMsg').textContent = 'Could not copy by itself: the link is selected, press Ctrl+C.'; } };
+$('pplCopy').onclick = () => copy($('pplUrl').value, $('pplCopy')); $('pplInvite').onclick = () => copy($('pplLink').dataset.invite, $('pplInvite'));
+$('pplMail').onclick = () => { location.href = 'mailto:?subject=' + encodeURIComponent('Your recording link for ' + CFG.project.name) + '&body=' + encodeURIComponent($('pplLink').dataset.invite); };
 $('lsAll').onclick = () => playFrom(LINES, 0); $('lsStop').onclick = stopSeq; $('lsFresh').onclick = loadAll; $('lsOnly').onchange = renderListen;
 
 // ---- microphone: raw 48 kHz mono, with the browser's own echo, noise and gain processing switched off

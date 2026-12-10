@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { make, validateLines, validateProject } from '../lib/core.mjs';
 import { fsStore } from '../lib/fs-store.mjs';
 import { wav, LINES, PROJECT, tmpProjects, memStore, hash } from './helpers.mjs';
@@ -62,9 +63,13 @@ test('online: personal codes, admin code, uploads', async () => {
   assert.equal((await call('put', { project: 'game', file: 'lines.json' }, { body: JSON.stringify([{ id: 'a b' }]), headers: adm })).status, 400, 'invalid script refused');
   assert.equal((await call('put', { project: 'game', file: 'index.html' }, { body: '{}', headers: adm })).status, 400, 'only the two project files');
   for (const [file, o] of [['lines.json', LINES], ['project.json', PROJECT]]) assert.equal((await call('put', { project: 'game', file }, { body: JSON.stringify(o), headers: adm })).status, 200);
-  assert.equal((await call('setcodes', {}, { body: JSON.stringify({ [hash('anas-code')]: 'Ana' }), headers: ana })).status, 401, 'only the admin sets codes');
-  assert.equal((await call('setcodes', {}, { body: JSON.stringify({ plain: 'Ana' }), headers: adm })).status, 400, 'hashes only');
-  await call('setcodes', {}, { body: JSON.stringify({ [hash('anas-code')]: 'Ana', [hash('bens-code')]: 'Ben' }), headers: adm });
+  const code = (name, c) => call('addcode', {}, { body: JSON.stringify({ name, hash: hash(c) }), headers: adm });
+  assert.equal((await call('addcode', {}, { body: JSON.stringify({ name: 'Ana', hash: hash('anas-code') }), headers: ana })).status, 401, 'only the admin adds codes');
+  assert.equal((await call('addcode', {}, { body: JSON.stringify({ name: 'Ana', hash: 'anas-code' }), headers: adm })).status, 400, 'hashes only');
+  assert.equal((await call('addcode', {}, { body: JSON.stringify({ name: 'An a', hash: hash('x') }), headers: adm })).status, 400, 'plain names only');
+  await code('Ana', 'old-code'); await code('Ana', 'anas-code'); assert.deepEqual((await code('Ben', 'bens-code')).body.people, ['Ana', 'Ben']);
+  assert.equal((await call('projects', {}, { headers: { 'x-code': 'old-code' } })).status, 401, 'a new code replaces the old one');
+  assert.equal((await call('people', {}, { headers: ana })).status, 400, 'only the admin sees who has a link');
   assert.ok(![...store.files.values()].some(v => String(v).includes('anas-code')), 'the store never holds a code itself');
 
   const open = await call('open', { project: 'game' }, { headers: ana }); assert.equal(open.status, 200); assert.equal(open.body.admin, false); assert.equal(open.body.max_seconds, 40);
@@ -87,7 +92,7 @@ test('online: personal codes, admin code, uploads', async () => {
   assert.deepEqual(Object.keys((await call('export', { project: 'game' }, { headers: adm })).body), ['Ana']);
   assert.equal((await call('delete', { ...G, id: 'MED_0001', take }, { body: '', headers: adm })).status, 200, 'the admin can');
 
-  await call('setcodes', {}, { body: JSON.stringify({ [hash('bens-code')]: 'Ben' }), headers: adm });      // Ana removed
+  assert.deepEqual((await call('removecode', {}, { body: JSON.stringify({ name: 'Ana' }), headers: adm })).body.people, ['Ben']);
   assert.equal((await call('open', { project: 'game' }, { headers: ana })).status, 401); assert.equal((await call('open', { project: 'game' }, { headers: ben })).status, 200);
 
   store.reads.length = 0; for (let i = 0; i < 5; i++) await call('open', { project: 'game' }, { headers: ben });
@@ -110,4 +115,17 @@ test('script and project checks', () => {
 
 test('vercel.json tells Vercel there is no framework', () => {      // otherwise Vercel deploys server.mjs as the app and every request fails
   assert.equal(JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')).framework, null);
+});
+
+test('notifications: one message when a person starts, one when they have recorded all their lines', async () => {
+  const got = [], hook = createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.on('end', () => { got.push(JSON.parse(b).text); res.end('ok'); }); });
+  await new Promise(ok => hook.listen(0, '127.0.0.1', ok));
+  try {
+    const call = caller(make(fsStore(tmpProjects()), { notifyUrl: 'http://127.0.0.1:' + hook.address().port }));      // Ana is suggested for Captain: CAP_0001, CAP_0002
+    await call('save', { ...G, id: 'CAP_0001' }, { body: wav() }); await call('save', { ...G, id: 'CAP_0001' }, { body: wav() });
+    await call('save', { ...G, id: 'CAP_0002' }, { body: wav() }); await call('save', { ...G, id: 'CAP_0002' }, { body: wav() });
+    assert.deepEqual(got, ['Ana started recording for Test Game.', 'Ana has now recorded all 2 of their lines for Test Game.']);
+    const quiet = caller(make(fsStore(tmpProjects()), { notifyUrl: 'http://127.0.0.1:1' }));
+    assert.equal((await quiet('save', { ...G, id: 'CAP_0001' }, { body: wav() })).status, 200, 'a webhook that cannot be reached never fails a save');
+  } finally { hook.close(); }
 });
