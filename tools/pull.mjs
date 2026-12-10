@@ -21,4 +21,4 @@ for (const [rec, cloud] of Object.entries(all)) {
   if (cloud.tone_db !== null && cloud.tone_db !== undefined) { writeFileSync(dir + 'room_tone.wav', await online('audio', { project: p, recorder: rec, what: 'tone' }, { raw: true })); ix.tone_db = cloud.tone_db; }
   writeFileSync(dir + 'index.json', JSON.stringify(ix, null, 1));
 }
-console.log(`${fresh} new takes downloaded; ${total} takes online for ${p}. Next: node tools/process.mjs ${p}`);
+console.log(total ? `${fresh} new takes downloaded; ${total} takes online for ${p}. Next: node tools/process.mjs ${p}` : `Nobody has recorded yet for ${p}.`);

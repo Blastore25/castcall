@@ -83,4 +83,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!existsSync(dir + 'project.json')) writeFileSync(dir + 'project.json', JSON.stringify({ name: opt('name') || p, tagline: '', cast: [], suggest: {}, theme: {} }, null, 1) + '\n');
   const chars = [...new Set(lines.map(l => l.character))];
   console.log(`${lines.length} lines for ${chars.length} characters written to ${dir}lines.json (${records.length - lines.length} rows without a line skipped).`);
+  console.log(`Now fill in "tagline", "cast" and "suggest" in ${dir}project.json (ask who plays whom), then run: node tools/check.mjs ${p}`);
 }

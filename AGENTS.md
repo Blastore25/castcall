@@ -82,18 +82,22 @@ A list with one object per line, in the order the lines happen in the game.
 
 - `cast`: the names offered under "Recording as" (letters, digits, `_`; anyone can add their own name on the page).
 - `suggest`: which cast member each character was written for. The key must be the `character` text of `lines.json`, exactly. That person sees the character first, and when two
-  people record the same line, theirs is the one used. Every name must be in `cast`.
+  people record the same line, theirs is the one used. Every name must be in `cast`. One person can be suggested
+  for several characters. **Ask the user who the cast are (including the name for the user's own takes) and who
+  plays whom; do not guess.** Until they answer, leave `suggest` empty.
 - `theme`: optional. `accent` is the highlighter and button colour, `background` the booth colour. Use the game's
   own colours; pick an accent that is clearly visible on the background. The script page itself stays paper-white.
+  If the game has no colours you can find, leave `theme` out: the default look is fine.
 
 ### How to convert, by what the game has
 
 - **A spreadsheet or localisation table** (CSV, TSV, or JSON list of rows):
   `node tools/import.mjs dialogue.csv my-game --name "My Game"`. It recognises common column names; map others with
-  `--map line=EnglishText,character=NPC,section=Quest`. Then add `scene` and `direction` by hand where the source has none.
+  `--map line=EnglishText,character=NPC,section=Quest`. Then add `scene` and `direction` by hand where the source has none,
+  and fill in `tagline`, `cast` and `suggest` in the `project.json` it made (it leaves them empty).
 - **Anything else** (a screenplay, a design document, dialogue in code, engine assets such as dialogue trees or
   string tables): read it and write `lines.json` yourself, usually with a short throwaway script. Keep the game's
-  own ids. Do not invent or reword lines: every `line` must be the source's words. Stage directions written next to
+  own ids. When converting a script that exists, do not invent or reword lines: every `line` must be the source's words. Stage directions written next to
   a line ("(whispering)") go into `direction`, not into `line`.
 - **Lines with no place in the story** (combat shouts, pickups, idle chatter) go after the story lines, in their own
   `section` per kind ("Hurt", "Low health"), so an actor records all variations of one in a row.
@@ -110,15 +114,24 @@ A list with one object per line, in the order the lines happen in the game.
 1. Find where the game wants voice: dialogue triggers, cutscenes, barks (combat shouts, pickups, idle chatter),
    UI or radio prompts, tutorial text shown without audio. List them with where each plays.
 2. List the characters, with one line each on who they are and how they talk. Ask the user to correct it.
-3. Draft the lines in a document in the game's repository (that document is the source of truth, not `lines.json`).
-   Keep lines short enough to say in one breath, write for the ear, and make each bark several variations.
-4. **Get the user's approval of the draft before anyone records.** Then convert it as above.
+3. Draft the lines in a document in the game's repository, for example `docs/voice-script.md` (that document is
+   the source of truth, not `lines.json`). A table with one row per line works well: id, character, line, where it
+   plays, direction. Here you are the writer, so the "do not invent lines" rule above does not apply, but stay
+   inside what the game's files and the user tell you about the story. Keep lines short enough to say in one
+   breath, write for the ear, and give each bark two or three variations (`_01`, `_02`); ask the user how the game
+   should pick between them.
+4. **Get the user's approval of the draft before anyone records**: they say yes in the conversation, or edit the
+   document. If they are not there to answer, stop here and say what you are waiting for. Then write `lines.json`
+   from the document yourself (see "Anything else" above) and continue.
 
 ## 3. Run it locally
 
 ```bash
 node server.mjs          # then open http://localhost:8765   (another port: node server.mjs 9000)
 ```
+
+Run it from the CastCall folder, in the background if you need to keep working, and stop it when the user is done.
+If it fails with `EADDRINUSE`, another program has that port: use another one, and do not trust answers from 8765.
 
 Check it before you tell the user it works. With a browser tool: open the page and see that the project's name is
 at the top (the first line appears only after the four setup steps, which need a microphone). Without one:
@@ -130,7 +143,11 @@ other people record, use the online version: browsers refuse the microphone on p
 ## 4. Put it online (optional, on the user's own Vercel account)
 
 Ask first. Explain: it needs a free Vercel account, takes are limited to 40 seconds each online, and Vercel's free
-plan has monthly storage and usage limits (a few thousand takes is fine; check their current numbers).
+plan has monthly storage and usage limits (a few thousand takes is fine; check their current numbers). If the script
+has a speech that takes longer than 40 seconds to say, tell the user it must be split or recorded locally.
+
+Run every command below from inside the CastCall folder, never from the game's folder: `vercel link` makes a Vercel
+project out of whatever folder it is run in.
 
 ```bash
 npx vercel login                                             # the USER does this in their own terminal
@@ -143,13 +160,18 @@ npx vercel deploy --prod --yes                               # prints the addres
 
 Then:
 
-1. Put the address in `.env` as `CASTCALL_URL=https://...` (the address is not a secret).
+1. `node tools/setup.mjs url https://<the address>` writes the address into `.env` for you. Do not open `.env` to do it.
 2. `node tools/push.mjs my-game` sends the script and settings. Run it again after every change to them.
 3. `node tools/codes.mjs add Maria Tom` gives each person their own code. The name (letters, digits, `_`) is the
    name their takes are filed under, so use the names in `cast` and `suggest`. A person can listen to everyone's
    chosen takes but can only record, choose and delete under their own name.
 4. Tell the user to run `node tools/codes.mjs` themselves to see each person's link, and to send each link privately.
-5. Check it: open the address without a code (it must ask for one), then `node tools/pull.mjs my-game` (it must answer).
+5. Check it. Without a code the recorder must refuse:
+   `curl -s -o /dev/null -w '%{http_code}' 'https://<the address>/api/index?op=projects'` must print `401` (the page
+   itself loads for anyone and then asks for the code). With the admin code it must answer:
+   `node tools/pull.mjs my-game` must end with "Nobody has recorded yet".
+6. The script, the codes and the takes live in the store, not in the deployment: deploying again or pushing the
+   script again does not cancel anyone's link or lose a take.
 
 `npx vercel link` also adds two lines to `.gitignore` and writes `.env.local`; both are expected. Leave
 `"framework": null` in `vercel.json`: without it Vercel takes `server.mjs` (the local recorder) for the app and every
@@ -166,7 +188,9 @@ Recorded online: one command does it all, and it is the one to run when the user
 node tools/sync.mjs my-game        # says who recorded which lines since last time, downloads, processes, reports
 ```
 
-It prints `Nothing new` when nobody has recorded since the last run. Options after the project name go to
+It prints `Nothing new` when nobody has recorded since the last run. After a run that did bring something new, copy
+the new files into the game again (see below) and tell the user which lines are still missing: `manifest.csv` lists
+the lines that have audio, and `process.mjs` prints how many of the script's lines that is. Options after the project name go to
 `process.mjs`. The three steps it runs can also be run one by one (and are all you need for a local recording):
 
 ```bash
@@ -193,7 +217,9 @@ every take, and can choose or delete any, only with the owner link: the address 
 - **Put the files into the game** the way the game expects: copy or convert them into its audio folder under the
   names its code looks up, and import them in the engine if it has an import step (Godot and Unity import on the
   next editor start; Unreal needs the files imported as sound assets). Keep the ids as the link. If the game has
-  no code yet that plays a line, say so rather than guessing where it should load from.
+  no code yet that plays a line, say so rather than guessing where it should load from, and ask before you add
+  calls to the game's code. If the game wants another format, convert with ffmpeg, for example
+  `ffmpeg -i final/GUARD_GATE_01.wav -c:a libvorbis -q:a 5 audio/GUARD_GATE_01.ogg`.
 - **Wording changes:** read `wording-changes.md` with the user. Where they keep an actor's wording, update the
   game's text and subtitles to match what is actually said.
 
