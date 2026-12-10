@@ -64,6 +64,7 @@ body.setup #side, body.setup main { opacity: .25; pointer-events: none; }
 
 main { grid-area: main; overflow: auto; min-width: 0; padding: 1.4rem 1.6rem 0; display: grid; gap: 1.2rem; align-content: start; justify-items: center; }
 #sideBtn { display: none; justify-self: start; }
+#tools { display: contents; }      /* one column: the tools are laid out as part of main; on wide screens they become a column of their own (below) */
 
 /* the script page: the one bright thing in the booth, set like a screenplay */
 #page { width: min(100%, 46rem); background: var(--paper); color: var(--type); font: 1rem/1.5 var(--script); border-radius: 3px; padding: 2rem clamp(1.1rem, 5vw, 3.2rem) 1.3rem;
@@ -114,6 +115,13 @@ body.recording #rec kbd { color: #fff; border-color: #fff8; }
 #takes > p { color: var(--dim); }
 #help { color: var(--dim); font-size: .87rem; } #help summary { cursor: pointer; } #help p { margin-top: .5rem; max-width: 70ch; } #help strong { color: var(--ink); }
 
+/* wide screens: the script page on the left, everything for recording beside it on the right, always in view */
+@media (min-width: 1250px) {
+  main { grid-template-columns: minmax(34rem, 46rem) minmax(20rem, 25rem); justify-content: center; justify-items: stretch; align-items: start; column-gap: 1.8rem; padding-bottom: 1.4rem; }
+  #tools { display: grid; gap: 1rem; position: sticky; top: 0; }
+  #console { position: static; padding: 0; box-shadow: none; } #deck { padding-bottom: 0; }
+  #transport { flex-wrap: wrap; } #rec { flex: 1; min-width: 9rem; justify-content: center; } #play { margin-left: 0; flex-basis: 100%; }
+}
 /* phones: the list becomes a drawer, the page fills the screen, the record button stays in reach */
 @media (max-width: 820px) {
   html, body { height: auto; } body { display: block; min-height: 100dvh; } main { overflow: visible; }      /* the whole page scrolls, so the settings do not eat the screen */
