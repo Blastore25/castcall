@@ -242,7 +242,10 @@ async function openMic() {
 }
 function setGain() { const d = +$('gain').value; $('gainTxt').textContent = (d > 0 ? '+' : '') + d + ' dB'; if (gainNode) gainNode.gain.value = 10 ** (d / 20); mem('gain', d); }
 $('gain').value = mem('gain') || 0; setGain(); $('gain').oninput = setGain;
-const micFail = e => { (step <= 4 ? $('coachErr') : $('msg')).textContent = 'Microphone problem: ' + e.message + '. Allow the microphone for this page in your browser and try again.'; };
+// the browser's own error names: NotFoundError = it sees no microphone at all (so it never asks for permission); NotAllowedError = permission refused
+const micFail = e => { (step <= 4 ? $('coachErr') : $('msg')).textContent = e.name === 'NotFoundError' ? 'Your browser cannot find a microphone on this device, so it did not ask for permission. Plug one in (or check that it is switched on in your sound settings), then press the button again.'
+  : e.name === 'NotAllowedError' ? 'The microphone is blocked for this page. Click the icon at the left of the address bar, allow the microphone, then press the button again.'
+  : 'Microphone problem: ' + e.message + '. Check your microphone and try again.'; };
 $('micBtn').onclick = () => openMic().catch(micFail); $('mic').onchange = () => openMic().catch(micFail);
 let hold = 0, raf;
 function meter() {
