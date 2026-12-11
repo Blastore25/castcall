@@ -3,10 +3,11 @@
 //   node tools/import.mjs dialogue.csv my-game --name "My Game"
 //   node tools/import.mjs dialogue.tsv my-game --map line=EnglishText,character=NPC,section=Quest
 // Reads .csv, .tsv or .json (a list of objects). Columns are matched by their header: id, character, line, section,
-// scene, direction, when, intensity, target, key (and common other names for them, see NAMES). Use --map for
+// scene, direction, when, intensity, target (and common other names for them, see NAMES). A column headed "key" is
+// read as the id; the "wording must not change" flag is a column headed fixed, locked or key_line. Use --map for
 // headers it does not recognise. Rows without a line are skipped. Missing ids are made from the character's name.
 // Writes projects/<project>/lines.json, and a starter project.json if there is none. A script in any other shape
-// (a screenplay, dialogue inside code, a design document) is for the agent to convert by hand: see AGENTS.md.
+// (a screenplay, dialogue inside code, a design document) is for the agent to convert by hand: see .claude/skills/castcall-setup/SKILL.md.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { validateLines } from '../lib/core.mjs';

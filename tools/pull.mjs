@@ -8,7 +8,7 @@ import { PROJECTS, projectArg, online, readJson, casting } from '../lib/local.mj
 
 const p = projectArg(), all = await online('export', { project: p }); let fresh = 0, total = 0;
 const pjFile = `${PROJECTS}/${p}/project.json`, mine = readJson(pjFile), theirs = (await online('open', { project: p })).project;
-if (mine && casting(mine) !== casting(theirs)) { writeFileSync(pjFile, JSON.stringify({ ...mine, cast: theirs.cast || [], suggest: theirs.suggest || {}, ...(theirs.access || mine.access ? { access: theirs.access || {} } : {}) }, null, 1) + '\n'); console.log('project.json: cast and who plays whom updated from the app.'); }
+if (mine && casting(mine) !== casting(theirs)) { writeFileSync(pjFile, JSON.stringify({ ...mine, cast: theirs.cast || [], suggest: theirs.suggest || {}, ...(theirs.access || mine.access ? { access: theirs.access || {} } : {}) }, null, 1) + '\n'); console.log('project.json: the cast, who plays whom, and what the cast may see and record updated from the app.'); }
 for (const [rec, cloud] of Object.entries(all)) {
   if (!SAFE.test(rec)) continue;      // names and file names from the server are checked before they become paths
   const dir = `${PROJECTS}/${p}/recordings/${rec}/`; mkdirSync(dir + 'takes', { recursive: true });

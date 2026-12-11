@@ -30,8 +30,9 @@ inside the CastCall folder, and run every CastCall command from the CastCall fol
 - **Secrets.** Never open, print, log or commit `.env`, `.env.local` (Vercel's CLI writes a storage token there) or
   `.castcall/`. Never ask the user to paste a key or code
   into the chat: tell them which file and line to put it in. The scripts in `tools/` read secrets for you and never
-  print them. Do not run `node tools/codes.mjs my-game` (the list) unless the user asks to see the links: its output
-  contains personal access codes, which are for the user to send privately.
+  print them, with one exception: `node tools/codes.mjs my-game` (the list of links) and `node tools/codes.mjs owner`
+  print codes, because showing the user their links is their job. Never run those two yourself: tell the user to run
+  them in their own terminal.
 - **Nothing online without a yes.** Deploying, creating a Vercel project or store, and anything that spends money or
   ElevenLabs credits needs the user's explicit go-ahead first. Use the user's own accounts only.
 - **The user's script is theirs.** `projects/` is ignored by git except the example. Do not commit the user's
@@ -50,7 +51,7 @@ inside the CastCall folder, and run every CastCall command from the CastCall fol
 
 - Node.js 20 or newer (`node --version`). Nothing to install: the recorder and every script in `tools/` run from a
   fresh clone without `npm install` (that is only needed by Vercel, which does it itself).
-- ffmpeg, only for `tools/process.mjs` and `tools/convert-voice.mjs` (`ffmpeg -version`).
+- ffmpeg, only for `tools/process.mjs`, `tools/sync.mjs` (which runs it) and `tools/convert-voice.mjs` (`ffmpeg -version`).
 - A Chromium-based browser, Firefox or Safari with a microphone.
 
 ## Changing CastCall itself
@@ -66,11 +67,12 @@ inside the CastCall folder, and run every CastCall command from the CastCall fol
 
 | Symptom | Cause and fix |
 |---|---|
-| "No project yet" on the page | There is no `projects/<slug>/lines.json`, or it is not valid: run `node tools/check.mjs <slug>`. |
+| "No project yet" on the page | There is no `projects/<slug>/lines.json` or `project.json`. |
+| "Could not load: the files of ... have problems" | `lines.json` or `project.json` is not valid: run `node tools/check.mjs <slug>`. |
 | The microphone button does nothing or errors | The page is not on `localhost` or `https`, or the browser blocked the microphone: allow it in the address bar. |
 | "access code needed" online | The link's code was removed or mistyped, or it is a link for another project: `node tools/codes.mjs my-game add NAME` makes a new one. |
 | `push.mjs` answers 401 | `ADMIN_CODE` in `.env` differs from the Vercel project's: run `node tools/setup.mjs vercel-env`, then deploy again. |
 | `push.mjs` answers 500 | The Blob store is not connected to the Vercel project, or the account is over its storage limit. |
-| A take is refused as "too large" online | Takes are limited to 40 seconds online. Split the line, or record it locally. |
+| Recording stops by itself after 40 seconds online | Takes are limited to 40 seconds online. Split the line, or record it locally. |
 | "ElevenLabs answered 401" or "404" | 401: the key in `.env` is wrong or lacks permission (speech-to-speech, voices read). 404: the voice id is not in the user's account: run `node tools/voices.mjs`. |
 | Processed lines are cut too early or late | A noisy room. Ask for a new room tone, or try `--denoise 20`. |

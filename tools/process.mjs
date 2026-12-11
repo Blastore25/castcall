@@ -14,7 +14,8 @@
 //      when its take changes. --no-convert sends nothing and says how many lines are waiting. "consent": true confirms
 //      the three points at the top of tools/convert-voice.mjs.
 // Results: projects/<project>/processed/<Recorder>/<ID>.wav (48 kHz mono 16-bit), and processed/final/ with one file
-// per line plus manifest.csv. When several people recorded a line, final/ takes the one from the person the
+// per line plus manifest.csv (its "recorded" column is in this computer's time zone; a take's file name carries the
+// local time of the person who recorded it). When several people recorded a line, final/ takes the one from the person the
 // character is suggested for in project.json, otherwise the most recent. The takes themselves are never changed.
 import { mkdirSync, mkdtempSync, rmSync, existsSync, readdirSync, statSync, copyFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -109,12 +110,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       }
     }
     const fin = dir + 'processed/final/'; rmSync(fin, { recursive: true, force: true }); mkdirSync(fin, { recursive: true });
-    const esc = v => /[",\n]/.test(String(v)) ? '"' + String(v).replaceAll('"', '""') + '"' : String(v), rows = [['id', 'character', 'recorder', 'take', 'seconds', 'lufs', 'words_spoken', 'file', 'voice']];
+    const esc = v => /[",\n]/.test(String(v)) ? '"' + String(v).replaceAll('"', '""') + '"' : String(v), rows = [['id', 'character', 'recorder', 'take', 'seconds', 'lufs', 'words_spoken', 'file', 'voice', 'recorded']];
+    const when = t => { const d = new Date(t); return isNaN(d) ? '' : new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace('T', ' '); };      // on this computer's clock
     for (const { l, pick, voice } of picks) {
       const src = `${dir}processed/${pick.recorder}/${l.id}`, changed = voice && project.voice_change.consent === true && made({ l, pick, voice }), from = changed ? vdir + l.id + '.wav' : src + '.wav';
       copyFileSync(from, fin + l.id + '.wav');
       if (strength && changed) radio(from, fin + l.id + '_radio.wav', strength, { lufs, seed: seed(l.id), tmp }); else if (strength) copyFileSync(src + '_radio.wav', fin + l.id + '_radio.wav');
-      rows.push([l.id, l.character, pick.recorder, pick.take, ((statSync(from).size - 44) / 96000).toFixed(2), pick.lufs === null ? '' : pick.lufs.toFixed(1), pick.text || l.line, l.id + '.wav', changed ? voice : '']);
+      rows.push([l.id, l.character, pick.recorder, pick.take, ((statSync(from).size - 44) / 96000).toFixed(2), pick.lufs === null ? '' : pick.lufs.toFixed(1), pick.text || l.line, l.id + '.wav', changed ? voice : '', when(pick.time)]);
     }
     writeFileSync(fin + 'manifest.csv', rows.map(r => r.map(esc).join(',')).join('\n') + '\n');
     const vn = rows.filter(r => r[8]).length - 1;

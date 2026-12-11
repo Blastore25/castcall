@@ -40,6 +40,17 @@ test('local: record, choose, delete, propose', async () => {
   assert.ok(!existsSync(`${root}/game/recordings/Ana/index.json`));
 });
 
+test('a take is named after the clock where it was recorded, and its record keeps UTC', async () => {
+  const call = caller(make(fsStore(tmpProjects()))), stamp = (t, tz) => { const d = new Date(Date.parse(t.time) + tz * 60000).toISOString(); return d.slice(2, 10).replaceAll('-', '') + '-' + d.slice(11, 16).replace(':', ''); };
+  for (const tz of [-480, 330, 0]) {
+    const t = (await call('save', { ...G, id: 'CAP_0001', tz: String(tz) }, { body: wav() })).body.takes.CAP_0001.at(-1);
+    assert.equal(t.tz, tz); assert.match(t.time, /Z$/); assert.ok(Math.abs(Date.parse(t.time) - Date.now()) < 5000, 'the record is in UTC');
+    assert.equal(t.take.match(/_(\d{6}-\d{4})\.wav$/)[1], stamp(t, tz), 'the name is in the zone the page reported: ' + tz);
+  }
+  const own = (await call('save', { ...G, id: 'CAP_0001', tz: 'x99999' }, { body: wav() })).body.takes.CAP_0001.at(-1);
+  assert.equal(own.tz, -new Date().getTimezoneOffset(), 'without a usable zone, this computer\'s own is used');
+});
+
 test('bad requests are refused', async () => {
   const call = caller(make(fsStore(tmpProjects()), { maxBytes: 200000 }));
   assert.equal((await call('open', { project: '../etc' })).status, 400);

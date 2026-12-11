@@ -14,7 +14,8 @@ Recorded online: one command does it all, and it is the one to run when the user
 node tools/sync.mjs my-game        # says who recorded which lines since last time, downloads, processes, reports
 ```
 
-It prints `Nothing new` when nobody has recorded since the last run. After a run that did bring something new, copy
+It prints `Nothing new` and processes nothing when no take was downloaded and no chosen take or project setting
+changed since the last run. After a run that did bring something new, copy
 the new files into the game again (see below) and tell the user which lines are still missing: `manifest.csv` lists
 the lines that have audio, and `process.mjs` prints how many of the script's lines that is. Options after the project name go to
 `process.mjs`. The three steps it runs can also be run one by one (and are all you need for a local recording):
@@ -26,7 +27,12 @@ node tools/report.mjs my-game      # lists lines the cast worded differently fro
 ```
 
 **Which take is used.** The newest take of a line is the chosen one, unless the person (or the owner) picked another
-in the page with "Use this one". Only chosen takes are processed.
+in the page with "Use this one". Only chosen takes are processed. When several people recorded a line, `final/` and the page both prefer the person in
+`suggest`; without one, `final/` takes the most recent and the page plays the first person who recorded it.
+
+**Deleting online does not delete here.** `pull.mjs` only adds: a take deleted in the page stays on this computer, and
+if it was the chosen one it still lands in `final/`. To drop it here too, delete the take's file under
+`recordings/<Name>/takes/` and its entries in that person's `index.json`, after asking the user.
 
 To hear takes without downloading, the user opens the recorder and presses "Listen to the cast". Online they see
 every take, and can choose or delete any, only with the owner link (`node tools/codes.mjs owner`, run by them). That
@@ -41,8 +47,9 @@ To be told when someone records without asking, see "A message when someone reco
 
 - `projects/my-game/processed/<Name>/<id>.wav` is each person's chosen take of each line, processed (48 kHz, mono,
   16-bit, about -16 LUFS).
-- `processed/final/<id>.wav` is one file per line, and `final/manifest.csv` says who recorded each, how long it is
-  and the exact words spoken. When several people recorded a line, `final/` takes the one from the person in
+- `processed/final/<id>.wav` is one file per line, and `final/manifest.csv` has one row per line with the columns
+  `id, character, recorder, take, seconds, lufs, words_spoken, file, voice, recorded` (`voice` is the voice id of a
+  voice-changed line; `recorded` is when the take was made, on this computer's clock). When several people recorded a line, `final/` takes the one from the person in
   `suggest`, otherwise the most recent.
 - Room noise is removed using each person's own room tone. Someone who recorded none is processed without it, and
   the script says so: tell the user, and ask that person to press "Record room tone" in the bar at the top of the

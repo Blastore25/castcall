@@ -47,7 +47,8 @@ network cannot reach it. There are no codes: whoever can use the computer can us
 - **A code opens one project.** It is refused for every other project on the same recorder, and the list of projects
   shows that person only theirs. Links made before this rule existed stop working: make new ones.
 - **Anyone with a valid code can read the script and hear every chosen take of the project**, unless you limit the
-  cast to their own scenes under "Cast and links" (the server then leaves the other scenes out of what it sends). Give codes only to
+  cast to their own scenes under "Cast and links" (the server then leaves the lines and recordings of the other scenes out of what it sends; they still see the
+  names of the cast and of every character, and who plays whom). Give codes only to
   people you trust with both. A code records, chooses and deletes only under its own name, so someone who gets
   hold of another person's link can act as that person until you remove the code.
 - **A code in a link is as safe as the place you send the link.** Send links privately, one person at a time.
@@ -55,7 +56,8 @@ network cannot reach it. There are no codes: whoever can use the computer can us
 
 ## What leaves your computer
 
-Nothing, unless you switch on an optional ElevenLabs step with your own key. The voice change sends the processed
+From your computer, nothing, unless you switch on an optional ElevenLabs step with your own key. (Online, a
+notification webhook, if you set one, sends a person's name and the project's name to your Discord or Slack channel.) The voice change sends the processed
 lines of the characters you listed to ElevenLabs, and the transcript check sends the final files. Their handling of
 that audio is governed by your ElevenLabs account and its terms. No other script sends recordings anywhere except
 to and from your own online recorder.
@@ -63,5 +65,6 @@ to and from your own online recorder.
 ## Keeping secrets out of the repository
 
 `.env`, `.castcall/` (the personal codes), recordings and your own projects are ignored by git. The scripts in
-`tools/` never print the admin code or your ElevenLabs key. If you fork CastCall, turn on GitHub secret scanning
+`tools/` never print your ElevenLabs key, and print the admin code and personal codes only as the links of
+`tools/codes.mjs` (`owner`, and the list of a project's links), which are for you alone. If you fork CastCall, turn on GitHub secret scanning
 and push protection for your fork.

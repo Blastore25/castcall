@@ -33,7 +33,7 @@ or a character needs a voice nobody in the cast has. Explain it in one or two se
    writes `processed/converted/<voice id>/<id>.wav` (run `process.mjs` first). It converts every recorded line of that
    character: tell the user how many lines that is before you run it, and have them listen. This folder is for trying
    out only; the game files are not touched. **The try-out is paid for on its own:** these lines are converted, and
-   charged, once more when the voice is switched on in step 5. Say so when you ask, and skip the try-out if the user
+   charged, once more when you run it in step 5. Say so when you ask, and skip the try-out if the user
    would rather pay once.
 4. **Switch it on** by adding this to `project.json` (the keys are the `character` text of `lines.json`, exactly):
 
@@ -45,7 +45,7 @@ or a character needs a voice nobody in the cast has. Explain it in one or two se
    of the script.
 5. **Count, ask, then run.** `node tools/process.mjs my-game --no-convert` sends nothing and prints a line such as
    `2 lines waiting for a voice change (...)` among its output. Tell the user that number, and after their yes run
-   `node tools/process.mjs my-game` (or `sync.mjs`). It prints `Changing the voice of N lines with ElevenLabs` with
+   `node tools/process.mjs my-game`. It prints `Changing the voice of N lines with ElevenLabs` with
    the line ids, converts them, and puts them in `processed/final/` in place of the recorded voice.
 6. **Have the user listen before anything goes into the game.** Play them the changed files in `processed/final/`.
    Only then copy the files into the game (`castcall-sync` skill).
@@ -59,7 +59,7 @@ What to know afterwards:
   is new or changed, so a line is paid for once. By switching it on, the user agreed to that for new takes of those
   characters; still say in your report how many lines were converted.
 - **To see the cost before spending:** `node tools/process.mjs my-game --no-convert` sends nothing and prints how
-  many lines are waiting. `sync.mjs my-game --no-convert` does the same after downloading. Do this first when many
+  many lines are waiting. `sync.mjs my-game --no-convert` does the same after downloading, when it has something new to process. Do this first when many
   lines are waiting, tell the user the number, and run without the option after their yes.
 - **What is where.** `processed/final/<id>.wav` is what the game gets: the changed voice for characters listed in
   `voices`, the recorded voice for everyone else. The actor's own processed file stays in `processed/<Name>/`, and

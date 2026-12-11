@@ -28,7 +28,7 @@ async function start() {
   const all = await api('projects'); $('gate').hidden = true;
   const want = new URLSearchParams(location.search).get('project') || mem('project'), list = all.projects;
   $('switch').hidden = list.length < 2; $('switch').onclick = () => choose(list);
-  if (!list.length) { $('lineTxt').textContent = all.mode === 'local' ? 'No project yet. Add one under projects/ (see AGENTS.md), then reload this page.' : 'No project has been sent to this recorder yet.'; return; }
+  if (!list.length) { $('lineTxt').textContent = all.mode === 'local' ? 'No project yet. Add one under projects/ (see AGENTS.md and the castcall-setup skill), then reload this page.' : 'No project has been sent to this recorder yet.'; return; }
   const found = list.find(p => p.slug === want) || (list.length === 1 && list[0]);
   if (found) await openProject(found.slug); else choose(list);
 }
@@ -407,7 +407,7 @@ async function toggle() {
     const all = gather(), db = 20 * Math.log10(Math.max(takePeak, 1e-5)), clipped = takePeak >= 0.99, secs = spoken(all, ctx.sampleRate), tg = target(l);
     if (all.length < ctx.sampleRate * 0.3) { $('msg').textContent = 'Too short, nothing saved.'; return; }
     $('meterTxt').textContent = 'Saving…'; playing = '';
-    ST = await api('save', { id: l.id, character: l.character, text: text(l), peak: db.toFixed(1), secs: secs.toFixed(1) }, { body: wav(all, ctx.sampleRate) });
+    ST = await api('save', { id: l.id, character: l.character, text: text(l), peak: db.toFixed(1), secs: secs.toFixed(1), tz: -new Date().getTimezoneOffset() }, { body: wav(all, ctx.sampleRate) });
     $('meterTxt').textContent = clipped ? 'Clipped (peak 0 dB): step back from the microphone or turn the gain down, and record it again.' : db < -24 ? `Saved, but it is quiet (peak ${db.toFixed(1)} dB): get closer or turn the gain up.` : `Saved. You spoke for ${secs.toFixed(1)} s${tg ? ' (' + verdict(secs, tg) + ')' : ''}, peak ${db.toFixed(1)} dB.`;
     $('meterTxt').className = clipped ? 'clip' : ''; await refresh(l.id); draw(all);
     if ($('auto').checked && !clipped) go(1);

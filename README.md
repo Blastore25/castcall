@@ -33,7 +33,8 @@ Prefer to do it by hand? It is three steps:
 2. `node server.mjs`
 3. Open http://localhost:8765 and record.
 
-You need Node.js 20 or newer. Nothing to install.
+You need Node.js 20 or newer to record, and nothing to install. Turning takes into game files (`process.mjs`,
+`sync.mjs`) also needs ffmpeg.
 
 ## How it works
 
@@ -43,10 +44,14 @@ your script ──► projects/my-game/lines.json ──► the recorder page �
                                                   or online for your cast    ▼
 your game  ◄── processed/final/<line id>.wav ◄── tools/process.mjs (clean, trim, level,
                                                   and change the voice where you asked for it)
+
+online: tools/push.mjs sends the script up, tools/codes.mjs or the page makes the links,
+        tools/sync.mjs brings new takes down and runs the processing
 ```
 
 - **One project per game.** A project is a folder with the script (`lines.json`) and a few settings
-  (`project.json`): its name, the cast, who each character is meant for, and its colours. Several projects can
+  (`project.json`): its name, the cast, who each character is meant for, its colours and, optionally, what the cast may see and
+  record and a voice change. Several projects can
   live side by side, and the recorder asks which one to open.
 - **Record on your computer.** `node server.mjs` serves the recorder on `localhost`. Takes are saved as 48 kHz
   mono WAV files under the project, with the browser's own noise and gain processing switched off.
@@ -59,11 +64,12 @@ your game  ◄── processed/final/<line id>.wav ◄── tools/process.mjs (
   personal link next to them, ready to copy. Add a person, make or cancel a link, and choose who plays which
   character there. Each link is tied to one name, so you always know who recorded what.
 - **Get told when someone records** (optional). Give CastCall the webhook address of your own Discord or Slack
-  channel and it posts there when a person starts recording and when they have recorded all their lines.
+  channel and the online recorder posts there each time a person starts a recording session and when they have
+  recorded all their lines.
 - **Get the audio.** `node tools/sync.mjs my-game` says who recorded what since last time, downloads it and
   processes it in one go. Your agent can run it whenever you ask "anything new?".
 - **Then process.** `node tools/process.mjs` removes each person's room noise using the few seconds of silence
-  they recorded, trims every take to the speech, and brings all lines to the same loudness. `--radio` adds a
+  they recorded, trims every take to the speech, and brings all lines to the same loudness. `--radio medium` (or `light`, `heavy`) adds a
   two-way-radio version. You get `processed/final/<line id>.wav` plus a `manifest.csv`.
 
 ### For the person recording
@@ -80,7 +86,10 @@ you like and choose the take you prefer.
   scenes in order with everyone's chosen takes.
 - A level meter that says when a take clipped or was too quiet, and a pace bar for lines that must fit a length.
 - "Propose a different wording" when a line does not sit right in the mouth. You get a report of every change.
-- It works on a phone.
+- It works on a phone. On a wide screen the list of lines, the script page and the recording tools can each be
+  dragged to another place and resized, and "Reset layout" puts them back.
+- Takes are named `<line id>_takeNN_YYMMDD-HHMM.wav`, with the clock time of wherever that person is recording.
+  Online, one take can be up to 40 seconds long.
 
 ### Voice change: one performance, another voice (optional)
 
@@ -95,9 +104,10 @@ several characters, when the right actor has the wrong voice, or when you record
 4. Happy with it? Add it to `project.json`:
    `"voice_change": { "consent": true, "voices": { "Gate Guard": "<id>" } }`
 
-From then on every `sync.mjs` or `process.mjs` run puts the changed voice in `processed/final/` for that
+From then on every `process.mjs` run, and every `sync.mjs` run that finds something new or changed, puts the changed voice in `processed/final/` for that
 character's lines, and `manifest.csv` says which lines were changed, to which voice, and from whose performance
-(your credits list). A line costs ElevenLabs credits once; it is only converted again when its take changes.
+(your credits list). Once switched on, a line costs ElevenLabs credits once and is only converted again when its take changes (the
+try-out in step 3 is charged separately).
 Characters without a voice stay exactly as recorded. Read "Voices and consent" below before you switch it on.
 
 ### Also optional, with the same key
@@ -110,8 +120,8 @@ None of this is needed to record or process.
 
 - CastCall has no server of its own and no account. Everything runs on your computer or in your own Vercel project.
 - Online, each person has their own access code, which you can cancel on its own and which opens only the project
-  it was made for. You decide whether the cast sees the whole script or only their scenes, and whether they may
-  record any character or only their own. A person can listen to everyone's
+  it was made for. Under "Cast and links" you decide whether the cast sees the whole script or only their
+  scenes, and whether they may record any character or only their own. A person can listen to everyone's
   chosen takes but can only record, choose and delete under their own name; you, the owner, can do it for anyone. The store holds only a
   fingerprint of each code, and recordings are in a private store that only the code-checked recorder can read.
 - `.env`, personal codes, recordings and your own projects are ignored by git, so they cannot be committed by accident.

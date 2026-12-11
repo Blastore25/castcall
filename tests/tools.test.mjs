@@ -87,6 +87,11 @@ test('online round trip: push a script, hand out codes, record, pull, process', 
     const secs = (statSync(fin + 'CAP_0001.wav').size - 44) / 96000; assert.ok(secs > 1.2 && secs < 1.5, `trimmed to the speech: ${secs} s of the 2.6 s recorded`);
     assert.equal(readFileSync(mine + '/game/recordings/Ana/takes/' + manifest[1][3]).length, wav({ lead: 0.6, tone: 1.2, tail: 0.8 }).length, 'the take itself is untouched');
 
+    await run('sync.mjs', ['game'], env);      // the first sync after processing by hand processes once more: it has no note yet of what was processed
+    assert.match((await run('sync.mjs', ['game'], env)).stdout, /Nothing new/);
+    const firstBen = JSON.parse(readFileSync(mine + '/game/recordings/Ben/index.json', 'utf8')).kept.MED_0001; await admin('save', { project: 'game', recorder: 'Ben', id: 'MED_0001' }, wav({ amp: 0.5 })); await run('sync.mjs', ['game'], env);
+    await admin('keep', { project: 'game', recorder: 'Ben', id: 'MED_0001', take: firstBen }, '');      // the owner picks the earlier take again: nothing to download
+    r = await run('sync.mjs', ['game'], env); assert.match(r.stdout, /a chosen take or a setting changed/); assert.equal(parseTable(readFileSync(fin + 'manifest.csv', 'utf8'), ',')[2][3], firstBen, 'and the files follow the choice');
     assert.match((await run('sync.mjs', ['game'], env)).stdout, /Nothing new/);
     assert.equal((await post('Ana', { op: 'save', id: 'CAP_0002' }, wav({ amp: 0.5 }))).status, 200);
     r = await run('sync.mjs', ['game'], env); assert.equal(r.status, 0, r.stderr + r.stdout); assert.match(r.stdout, /New from Ana: 1 line \(CAP_0002\)/); assert.ok(existsSync(fin + 'CAP_0002.wav'), 'sync also processes');

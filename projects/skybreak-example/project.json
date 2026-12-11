@@ -1,22 +1,15 @@
 {
  "name": "World War Skybreak (example)",
- "tagline": "The first two story beats of a squad shooter's radio script. Replace this project with your own game.",
- "cast": [
-  "Alex",
-  "Sam",
-  "Jordan"
- ],
+ "tagline": "The opening of a squad shooter's radio script. Replace this project with your own game.",
+ "cast": ["Alex", "Sam", "Jordan"],
  "suggest": {
   "Overlord": "Alex",
   "Miller": "Sam",
-  "Sergeant Dunn": "Jordan"
+  "Sergeant Dunn": "Jordan",
+  "Raven One pilot": "Jordan"
  },
  "theme": {
   "accent": "#f0b429",
   "background": "#12151a"
- },
- "access": {
-  "record": "assigned",
-  "script": "scenes"
  }
 }

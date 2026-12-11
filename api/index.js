@@ -1,5 +1,5 @@
 // The online version: one Vercel Function. The recorder page itself is the static file public/index.html.
-// Needs the ADMIN_CODE environment variable and a private Blob store connected to the project (see AGENTS.md).
+// Needs the ADMIN_CODE environment variable and a private Blob store connected to the project (see .claude/skills/castcall-online/SKILL.md).
 // NOTIFY_WEBHOOK is optional: a Discord or Slack webhook address that gets a message when someone records.
 import { make } from '../lib/core.mjs';
 import { blobStore } from '../lib/blob-store.mjs';

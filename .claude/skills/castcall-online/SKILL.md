@@ -39,7 +39,7 @@ Then:
    they can do steps 3 and 4 in the page instead ("Cast and links"): add a person, choose who plays which character,
    make each person's link and copy it. The page keeps showing the links it made, in that browser only; a link made
    with `codes.mjs` shows there as "made somewhere else". Neither command is for you to run:
-   their output is a key.
+   their output is codes.
 5. Check it. Without a code the recorder must refuse:
    `curl -s -o /dev/null -w '%{http_code}' 'https://<the address>/api/index?op=projects'` must print `401` (the page
    itself loads for anyone and then asks for the code). With the admin code it must answer:
@@ -62,9 +62,10 @@ With the owner link, "Cast and links" lists everyone in the cast with their pers
 
 The user makes an "incoming webhook" in their own Discord or Slack
 channel and pastes its address after `NOTIFY_WEBHOOK=` in `.env` themselves (it is a secret: do not ask for it in
-the chat). Then run `node tools/setup.mjs vercel-env` and `npx vercel deploy --prod --yes`. The channel gets one
-message when a person starts recording and one when they have recorded every line of the characters suggested for
-them. Without a webhook, ask the user how often they want you to run `sync.mjs`.
+the chat). Then run `node tools/setup.mjs vercel-env` and `npx vercel deploy --prod --yes`. The channel gets a
+message each time a person starts a recording session (their first take, or the first after 30 minutes without one)
+and one when they have recorded every line of the characters suggested for them. It works online only, not for the
+recorder on this computer. Without a webhook, ask the user how often they want you to run `sync.mjs`.
 
 ## Next
 

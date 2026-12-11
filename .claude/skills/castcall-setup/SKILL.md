@@ -52,7 +52,8 @@ A list with one object per line, in the order the lines happen in the game.
 }
 ```
 
-- `cast`: the names offered under "Recording as" (letters, digits, `_`; anyone can add their own name on the page).
+- `cast`: the names offered under "Recording as" (letters, digits, `_`). On this computer, and online with the owner link, a name
+  can be added on the page; a personal link records under its own name only.
 - `suggest`: which cast member each character was written for. The key must be the `character` text of `lines.json`, exactly. That person sees the character first, and when two
   people record the same line, theirs is the one used. Every name must be in `cast`. One person can be suggested
   for several characters. **Ask the user who the cast are (including the name for the user's own takes) and who
@@ -101,7 +102,12 @@ Check it before you tell the user it works. With a browser tool: open the page a
 at the top (the first line appears only after the four setup steps, which need a microphone). Without one:
 `curl 'http://localhost:<the port you started it on>/api/index?op=open&project=my-game'` must return the project and its lines.
 The page talks to that one address, `/api/index?op=...`; `lib/core.mjs` is the full list of what it accepts.
-Takes are saved under `projects/<slug>/recordings/<Name>/takes/`. The server listens on this computer only. To let
+Takes are saved under `projects/<slug>/recordings/<Name>/takes/` as `<line id>_takeNN_YYMMDD-HHMM.wav`. The time in the
+name is the clock time of wherever that person is recording; `index.json` next to the folder keeps each take's time in
+UTC (`time`) and that person's distance from UTC in minutes (`tz`).
+
+On this computer the page's "Cast and links" view (add a person, who plays whom, what the cast may see and record)
+writes straight into `project.json`. Read the file again before you edit it after the user has had the page open. The server listens on this computer only. To let
 other people record, use the online version: browsers refuse the microphone on plain `http://` addresses.
 
 ## Next
