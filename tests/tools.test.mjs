@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync, mkdtempSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { parseTable, toLines } from '../tools/import.mjs';
 import { words } from '../tools/transcribe.mjs';
@@ -93,6 +94,36 @@ test('online round trip: push a script, hand out codes, record, pull, process', 
     await post('Ana', { op: 'propose', id: 'CAP_0002' }, JSON.stringify({ text: 'Everybody back!' })); await run('pull.mjs', ['game'], env);
     r = await run('report.mjs', ['game'], env); assert.equal(r.status, 0, r.stderr); assert.match(readFileSync(mine + '/game/wording-changes.md', 'utf8'), /Everybody back!/);
   } finally { server.close(); }
+});
+
+test('voice change: lines of a character with a voice are converted once, land in final/, and are converted again only after a retake', { skip: !hasFfmpeg && 'ffmpeg is not installed' }, async () => {
+  const mine = tmpProjects(), pjFile = mine + '/game/project.json', VOICE = 'VoiceAbc123456789'; let hits = 0, key = '';
+  const eleven = createServer((q, r) => {      // a stand-in for ElevenLabs: any performance comes back as a 440 Hz tone
+    key = q.headers['xi-api-key']; q.resume();
+    if (q.method === 'GET' && q.url === '/voices') return r.end(JSON.stringify({ voices: [{ voice_id: VOICE, name: 'Gruff Commander', category: 'generated', labels: { accent: 'american' } }, { voice_id: 'OtherVoice12345', name: 'Soft Narrator' }] }));
+    if (q.method === 'POST' && q.url === '/speech-to-speech/' + VOICE) { hits++; return q.on('end', () => r.end(wav({ lead: 0, tone: 1, tail: 0, freq: 440, amp: 0.5 }))); }
+    r.statusCode = 404; r.end('{}');
+  }).listen(0, '127.0.0.1'); await new Promise(d => eleven.once('listening', d));
+  const server = await start(0, mine), url = 'http://127.0.0.1:' + server.address().port;
+  const env = { CASTCALL_PROJECTS: mine, ELEVENLABS_URL: `http://127.0.0.1:${eleven.address().port}/`, ELEVENLABS_API_KEY: 'test-key' };
+  const save = (who, id, o) => fetch(url + '/api/index?' + new URLSearchParams({ op: 'save', project: 'game', recorder: who, id }), { method: 'POST', body: wav(o) });
+  const setVoices = vc => writeFileSync(pjFile, JSON.stringify({ ...PROJECT, voice_change: vc })), fin = mine + '/game/processed/final/';
+  const voiceOf = () => Object.fromEntries(parseTable(readFileSync(fin + 'manifest.csv', 'utf8'), ',').slice(1).map(m => [m[0], m[8]]));
+  try {
+    assert.equal((await save('Ana', 'CAP_0001', {})).status, 200); assert.equal((await save('Ben', 'MED_0001', {})).status, 200);
+    setVoices({ voices: { Captain: VOICE } });
+    let r = await run('process.mjs', ['game'], env); assert.equal(r.status, 0, r.stderr + r.stdout); assert.match(r.stdout, /switched off/); assert.equal(hits, 0, 'nothing is sent without consent');
+    setVoices({ consent: true, voices: { Captain: VOICE } });
+    r = await run('process.mjs', ['game', '--no-convert'], env); assert.match(r.stdout, /1 line waiting for a voice change \(CAP_0001\)/); assert.equal(hits, 0); assert.deepEqual(voiceOf(), { CAP_0001: '', MED_0001: '' });
+    r = await run('process.mjs', ['game', '--radio', 'light'], env); assert.equal(r.status, 0, r.stderr + r.stdout); assert.match(r.stdout, /Changing the voice of 1 line/); assert.ok(!r.stdout.includes('test-key'));
+    assert.equal(hits, 1); assert.equal(key, 'test-key'); assert.deepEqual(voiceOf(), { CAP_0001: VOICE, MED_0001: '' }, 'only the character with a voice is changed');
+    assert.notEqual(readFileSync(fin + 'CAP_0001.wav').length, readFileSync(mine + '/game/processed/Ana/CAP_0001.wav').length, 'final/ holds the changed voice, the actor\'s own file stays');
+    for (const f of ['CAP_0001.wav', 'CAP_0001_radio.wav']) { const m = measure(fin + f); assert.ok(Math.abs(m.lufs + 16) < 1, `${f} is at ${m.lufs} LUFS`); }
+    r = await run('process.mjs', ['game'], env); assert.equal(hits, 1, 'processing again does not pay again'); assert.equal(voiceOf().CAP_0001, VOICE);
+    assert.equal((await save('Ana', 'CAP_0001', { tone: 0.6 })).status, 200);
+    r = await run('process.mjs', ['game'], env); assert.equal(r.status, 0, r.stderr + r.stdout); assert.equal(hits, 2, 'a retake is converted again');
+    r = await run('voices.mjs', ['gruff'], env); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, new RegExp('Gruff Commander\\s+' + VOICE)); assert.ok(!r.stdout.includes('Soft Narrator'));
+  } finally { server.close(); eleven.close(); }
 });
 
 test('the local server serves the page, with safety headers, and nothing else from disk', async () => {

@@ -14,6 +14,8 @@ game-ready audio. There is one code base: `lib/core.mjs` serves both versions.
 2. Run the recorder locally and show the user.
 3. Only if the user wants a remote cast: deploy it to *their* Vercel account and hand out codes.
 4. After recording: download, process, and put the audio into the game.
+5. Tell the user once that a voice change is possible (section 6): the same performance in another voice, with their
+   own ElevenLabs account. It is their decision; set nothing up unless they say yes.
 
 ## Rules you must follow
 
@@ -26,8 +28,9 @@ game-ready audio. There is one code base: `lib/core.mjs` serves both versions.
   ElevenLabs credits needs the user's explicit go-ahead first. Use the user's own accounts only.
 - **The user's script is theirs.** `projects/` is ignored by git except the example. Do not commit the user's
   project to a public repository unless they ask.
-- **Voices need consent.** Do not run `tools/convert-voice.mjs`, or clone or imitate any voice, unless the user
-  confirms the three points at the top of that file. Never target a real person's voice without written permission.
+- **Voices need consent.** Do not run `tools/convert-voice.mjs`, write `"consent": true` under `voice_change` in
+  `project.json`, or clone or imitate any voice, unless the user confirms the three points at the top of
+  `tools/convert-voice.mjs`. Never target a real person's voice without written permission.
 - **What the owner changes in the page wins over the files.** Online, the owner can add people and change who plays
   whom in the page. Before you edit `cast` or `suggest` in `project.json`, or push, run `node tools/pull.mjs my-game`
   so you start from their version. `push.mjs` refuses to undo their changes; never add `--overwrite` unless the user
@@ -89,6 +92,7 @@ A list with one object per line, in the order the lines happen in the game.
   people record the same line, theirs is the one used. Every name must be in `cast`. One person can be suggested
   for several characters. **Ask the user who the cast are (including the name for the user's own takes) and who
   plays whom; do not guess.** Until they answer, leave `suggest` empty.
+- `voice_change`: optional, and only after the user asked for it. See section 6.
 - `theme`: optional. `accent` is the highlighter and button colour, `background` the booth colour. Use the game's
   own colours; pick an accent that is clearly visible on the background. The script page itself stays paper-white.
   If the game has no colours you can find, leave `theme` out: the default look is fine.
@@ -231,8 +235,8 @@ them. Without a webhook, ask the user how often they want you to run `sync.mjs`.
   the script says so: ask them to record one and run it again.
 - `projects/my-game/wording-changes.md` is the report of changed wording.
 - Options: `--lufs -18` for a different loudness, `--denoise off|6|12|20`, `--recorder Maria` for one person,
-  `--radio light|medium|heavy` to also write `<id>_radio.wav` with a two-way-radio sound. `--recorder` does not
-  rebuild `final/`.
+  `--radio light|medium|heavy` to also write `<id>_radio.wav` with a two-way-radio sound, `--no-convert` to send
+  nothing to ElevenLabs when a voice change is set up (section 6). `--recorder` does not rebuild `final/`.
 - **Put the files into the game** the way the game expects: copy or convert them into its audio folder under the
   names its code looks up, and import them in the engine if it has an import step (Godot and Unity import on the
   next editor start; Unreal needs the files imported as sound assets). Keep the ids as the link. If the game has
@@ -244,15 +248,64 @@ them. Without a webhook, ask the user how often they want you to run `sync.mjs`.
 
 ## 6. Optional AI steps, with the user's own ElevenLabs key
 
-Both cost credits on the user's ElevenLabs account. Ask before each run and say roughly how many lines it covers.
+Everything here is the user's choice and costs credits on the user's ElevenLabs account, except listing voices.
+Ask before each run that spends credits and say how many lines it covers.
 
 To add the key, tell the user: "Create a key at elevenlabs.io under Settings, API keys, then open `.env` in this
 folder and paste it after `ELEVENLABS_API_KEY=`." Do not ask for the key in the chat and do not read `.env`.
+`node tools/voices.mjs` is a free way to check that the key works.
+
+### Voice change: the same performance in another voice
+
+ElevenLabs speech-to-speech takes a recorded line and returns it in another voice, keeping the actor's timing and
+emotion. Offer it when it would help: one person plays several characters, the user records every part themselves,
+or a character needs a voice nobody in the cast has. Explain it in one or two sentences and let the user decide.
+
+1. **Consent first.** Read the three points at the top of `tools/convert-voice.mjs` to the user: the performer
+   agreed to have their performance converted, the user may use the target voice, and the credits will say AI voice
+   conversion was used. Go on only when they confirm all three.
+2. **Choose a voice.** `node tools/voices.mjs` lists the voices in the user's account as name, id and description
+   (`node tools/voices.mjs gruff` filters). Offer a few by name that fit the character. If none fits, the user adds or
+   designs one at elevenlabs.io in their own account; then run the list again. Never use a voice id from anywhere else.
+3. **Try it on a few lines before deciding.**
+   `node tools/convert-voice.mjs my-game --recorder Tom --character "Gate Guard" --voice <voice id> --consent`
+   writes `processed/converted/<voice id>/<id>.wav` (run `process.mjs` first). Tell the user how many lines that is
+   before you run it, and have them listen. This folder is for trying out only; the game files are not touched.
+4. **Switch it on** by adding this to `project.json` (the keys are the `character` text of `lines.json`, exactly):
+
+   ```json
+   "voice_change": { "consent": true, "voices": { "Gate Guard": "<voice id>", "Old Sailor": "<voice id>" } }
+   ```
+
+5. **Run `node tools/process.mjs my-game`** (or `sync.mjs`). It prints `Changing the voice of N lines with
+   ElevenLabs` with the line ids, converts them, and puts them in `processed/final/` in place of the recorded voice.
+
+What to know afterwards:
+
+- **It keeps itself up to date.** Every later `sync.mjs` or `process.mjs` run converts only lines whose chosen take
+  is new or changed, so a line is paid for once. By switching it on, the user agreed to that for new takes of those
+  characters; still say in your report how many lines were converted.
+- **To see the cost before spending:** `node tools/process.mjs my-game --no-convert` sends nothing and prints how
+  many lines are waiting. `sync.mjs my-game --no-convert` does the same after downloading. Do this first when many
+  lines are waiting, tell the user the number, and run without the option after their yes.
+- **What is where.** `processed/final/<id>.wav` is what the game gets: the changed voice for characters listed in
+  `voices`, the recorded voice for everyone else. The actor's own processed file stays in `processed/<Name>/`, and
+  the changed lines are kept in `processed/voice-changed/`. The `voice` column of `final/manifest.csv` holds the
+  voice id of every changed line and `recorder` says whose performance it was: use both for the game's credits.
+- **Changing your mind.** Another voice id converts that character's lines again (and costs again). Removing the
+  character from `voices`, or the whole `voice_change` block, puts the recorded voice back at the next run, free.
+- **If `"consent"` is missing or the key is not set,** nothing is sent; the run says so and `final/` holds the
+  recorded voices.
+- **Listen to every changed line** with the user before it goes into the game. Shouts, whispers and laughs convert
+  less reliably than plain speech; where one sounds wrong, ask the actor for a retake or leave that character
+  unchanged.
+- `voice_change` is part of `project.json`, which the online recorder also holds once you push. It contains voice
+  ids, not the key.
+
+### Transcript check
 
 - `node tools/transcribe.mjs my-game` checks that each final file says the expected words and writes
   `processed/transcript-check.md`. Speech-to-text makes mistakes too, so treat differences as things to listen to.
-- `node tools/convert-voice.mjs my-game --recorder Tom --voice <voice id> --consent` re-voices one person's lines in
-  another voice while keeping their acting. Read the consent rules at the top of that file to the user first.
 
 ## 7. Changing CastCall itself
 
@@ -271,4 +324,5 @@ folder and paste it after `ELEVENLABS_API_KEY=`." Do not ask for the key in the 
 | `push.mjs` answers 401 | `ADMIN_CODE` in `.env` differs from the Vercel project's: run `node tools/setup.mjs vercel-env`, then deploy again. |
 | `push.mjs` answers 500 | The Blob store is not connected to the Vercel project, or the account is over its storage limit. |
 | A take is refused as "too large" online | Takes are limited to 40 seconds online. Split the line, or record it locally. |
+| "ElevenLabs answered 401" or "404" | 401: the key in `.env` is wrong or lacks permission (speech-to-speech, voices read). 404: the voice id is not in the user's account: run `node tools/voices.mjs`. |
 | Processed lines are cut too early or late | A noisy room. Ask for a new room tone, or try `--denoise 20`. |

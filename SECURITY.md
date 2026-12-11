@@ -47,6 +47,13 @@ network cannot reach it. There are no codes: whoever can use the computer can us
 - **A code in a link is as safe as the place you send the link.** Send links privately, one person at a time.
 - **Your Vercel account is the real key.** Whoever can sign in to it can read the store. Use two-factor sign-in.
 
+## What leaves your computer
+
+Nothing, unless you switch on an optional ElevenLabs step with your own key. The voice change sends the processed
+lines of the characters you listed to ElevenLabs, and the transcript check sends the final files. Their handling of
+that audio is governed by your ElevenLabs account and its terms. No other script sends recordings anywhere except
+to and from your own online recorder.
+
 ## Keeping secrets out of the repository
 
 `.env`, `.castcall/` (the personal codes), recordings and your own projects are ignored by git. The scripts in

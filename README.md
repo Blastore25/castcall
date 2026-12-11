@@ -10,6 +10,10 @@ before and after, the direction, and the line itself under a highlighter. They p
 Every take is kept, the one they choose is the one you get, and a few scripts turn the chosen takes into files your
 game can load.
 
+**Act it once, cast any voice** (optional). Give a character an ElevenLabs voice and CastCall delivers that
+character's lines in that voice, with the timing and emotion of the person who recorded them. A small cast, or you
+alone, can voice a whole game. It uses your own ElevenLabs account and only happens if you switch it on.
+
 It is built to be handed to a coding agent. The agent that works on your game reads your script, sets CastCall up
 around it, and walks you through the rest.
 
@@ -37,7 +41,8 @@ You need Node.js 20 or newer. Nothing to install.
 your script ──► projects/my-game/lines.json ──► the recorder page ──► takes (WAV, untouched)
                                                   on your computer,          │
                                                   or online for your cast    ▼
-your game  ◄── processed/final/<line id>.wav ◄── tools/process.mjs (clean, trim, level)
+your game  ◄── processed/final/<line id>.wav ◄── tools/process.mjs (clean, trim, level,
+                                                  and change the voice where you asked for it)
 ```
 
 - **One project per game.** A project is a folder with the script (`lines.json`) and a few settings
@@ -77,12 +82,29 @@ you like and choose the take you prefer.
 - "Propose a different wording" when a line does not sit right in the mouth. You get a report of every change.
 - It works on a phone.
 
-### Optional, with your own ElevenLabs key
+### Voice change: one performance, another voice (optional)
+
+Someone records the line with the acting you want, and ElevenLabs speech-to-speech turns it into the voice you
+chose for that character. The pauses, the pace and the emotion stay the actor's. Use it when one person plays
+several characters, when the right actor has the wrong voice, or when you record everything yourself first.
+
+1. Put your own ElevenLabs key in `.env` (your agent tells you where; it is never committed or shown).
+2. `node tools/voices.mjs` lists the voices in your account with their ids.
+3. Try one on a character: `node tools/convert-voice.mjs my-game --recorder Tom --character "Gate Guard" --voice <id> --consent`
+   and listen to the files in `processed/converted/`.
+4. Happy with it? Add it to `project.json`:
+   `"voice_change": { "consent": true, "voices": { "Gate Guard": "<id>" } }`
+
+From then on every `sync.mjs` or `process.mjs` run puts the changed voice in `processed/final/` for that
+character's lines, and `manifest.csv` says which lines were changed, to which voice, and from whose performance
+(your credits list). A line costs ElevenLabs credits once; it is only converted again when its take changes.
+Characters without a voice stay exactly as recorded. Read "Voices and consent" below before you switch it on.
+
+### Also optional, with the same key
 
 - `tools/transcribe.mjs` checks that each recorded line says the words in your script, so subtitles match.
-- `tools/convert-voice.mjs` re-voices a performance in another voice while keeping the acting.
 
-Neither is needed to record or process. Your key goes in `.env` on your computer and is never committed or shown.
+None of this is needed to record or process.
 
 ## Your recordings, keys and codes stay yours
 
@@ -99,7 +121,8 @@ The details and the limits are in [SECURITY.md](SECURITY.md).
 A recording of someone's voice is personal. Before you record, agree with each person how their takes may be used.
 Before you convert or clone anything with AI: get the performer's agreement to that specifically, use only target
 voices you have the right to use (never a real person's voice without their written permission), and say in your
-credits where AI voice tools were used. `tools/convert-voice.mjs` will not run until you confirm this.
+credits where AI voice tools were used. `tools/convert-voice.mjs` will not run, and the voice change in
+`project.json` stays off, until you confirm this.
 
 ## Licence
 

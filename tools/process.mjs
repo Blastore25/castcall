@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Turns the chosen takes of a project into files ready for the game. Needs ffmpeg; uses no online service.
+// Turns the chosen takes of a project into files ready for the game. Needs ffmpeg. It uses no online service, unless
+// project.json asks for a voice change (see step 5).
 //   node tools/process.mjs my-game
 //   node tools/process.mjs my-game --recorder Maria --radio medium --lufs -18 --denoise 6
 // For every line a person recorded, the take they chose is:
@@ -7,6 +8,11 @@
 //   2. trimmed to the speech (20 ms kept before the first sound, 100 ms after the last)
 //   3. brought to one loudness (-16 LUFS unless --lufs says otherwise), peaks under -1 dB
 //   4. with --radio light|medium|heavy, also saved as <ID>_radio.wav with a two-way-radio sound
+//   5. optional voice change: if project.json has "voice_change": {"consent": true, "voices": {"<character>": "<voice id>"}},
+//      the lines of those characters in final/ are the same performance in that ElevenLabs voice. This uses YOUR key
+//      (ELEVENLABS_API_KEY in .env) and costs credits on your account, once per chosen take: a line is only sent again
+//      when its take changes. --no-convert sends nothing and says how many lines are waiting. "consent": true confirms
+//      the three points at the top of tools/convert-voice.mjs.
 // Results: projects/<project>/processed/<Recorder>/<ID>.wav (48 kHz mono 16-bit), and processed/final/ with one file
 // per line plus manifest.csv. When several people recorded a line, final/ takes the one from the person the
 // character is suggested for in project.json, otherwise the most recent. The takes themselves are never changed.
@@ -14,8 +20,9 @@ import { mkdirSync, mkdtempSync, rmSync, existsSync, readdirSync, statSync, copy
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { SAFE, TAKE } from '../lib/core.mjs';
-import { PROJECTS, projectArg, readJson, stop } from '../lib/local.mjs';
+import { PROJECTS, projectArg, readJson, stop, env } from '../lib/local.mjs';
 import { ffmpeg, level, floor, WORK } from '../lib/audio.mjs';
+import { convert } from '../lib/elevenlabs.mjs';
 
 const RADIO = {      // band (Hz), presence boost (dB), overdrive (dB), crunch (Hz), hiss level
   light: { hp: 230, lp: 4300, eq: 3, drive: 4, crunch: 16000, hiss: 0.006 },
@@ -58,7 +65,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (strength && !RADIO[strength]) stop('--radio must be light, medium or heavy');
   const dir = `${PROJECTS}/${p}/`, lines = readJson(dir + 'lines.json') || stop('No ' + dir + 'lines.json'), project = readJson(dir + 'project.json', {});
   const tmp = mkdtempSync(tmpdir() + '/castcall-'), done = [];      // [{id, recorder, take, time, text, lufs, peak}]
-  try {
+  process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
+  const seed = id => [...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7);      // the same line always gets the same radio hiss
+  {
     for (const rec of existsSync(dir + 'recordings') ? readdirSync(dir + 'recordings').sort() : []) {
       if (!SAFE.test(rec) || (only && rec !== only)) continue;
       const rdir = `${dir}recordings/${rec}/`, ix = readJson(rdir + 'index.json'); if (!ix) continue;
@@ -70,24 +79,46 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         const t = (ix.takes[id] || []).find(x => x.take === take) || {};
         try {
           const m = processTake(rdir + 'takes/' + take, tone, out + id + '.wav', { lufs, denoise, tmp });
-          if (strength) radio(out + id + '.wav', out + id + '_radio.wav', strength, { lufs, seed: [...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7), tmp });
+          if (strength) radio(out + id + '.wav', out + id + '_radio.wav', strength, { lufs, seed: seed(id), tmp });
           done.push({ id, recorder: rec, take, time: t.time || '', text: t.text || '', ...m });
           console.log(`${rec.padEnd(12)} ${id.padEnd(30)} ${tone && denoise ? 'denoised' : 'as recorded'}  ${m.lufs === null ? 'too short to measure' : m.lufs.toFixed(1) + ' LUFS'}`);
         } catch (e) { console.error(`${rec} ${id}: FAILED (${e.message})`); process.exitCode = 1; }
       }
     }
-  } finally { rmSync(tmp, { recursive: true, force: true }); }
+  }
   if (!only) {      // final/: one file per line
-    const fin = dir + 'processed/final/'; rmSync(fin, { recursive: true, force: true }); mkdirSync(fin, { recursive: true });
-    const esc = v => /[",\n]/.test(String(v)) ? '"' + String(v).replaceAll('"', '""') + '"' : String(v), rows = [['id', 'character', 'recorder', 'take', 'seconds', 'lufs', 'words_spoken', 'file']];
+    const picks = [];      // [{l, pick, voice}]: the take that speaks each line, and the voice it is changed to ('' = none)
     for (const l of lines) {
       const c = done.filter(d => d.id === l.id); if (!c.length) continue;
-      const pick = c.find(d => d.recorder === (project.suggest || {})[l.character]) || c.sort((x, y) => x.time < y.time ? 1 : -1)[0], src = `${dir}processed/${pick.recorder}/${l.id}`;
-      copyFileSync(src + '.wav', fin + l.id + '.wav'); if (strength) copyFileSync(src + '_radio.wav', fin + l.id + '_radio.wav');
-      rows.push([l.id, l.character, pick.recorder, pick.take, ((statSync(src + '.wav').size - 44) / 96000).toFixed(2), pick.lufs === null ? '' : pick.lufs.toFixed(1), pick.text || l.line, l.id + '.wav']);
+      picks.push({ l, pick: c.find(d => d.recorder === (project.suggest || {})[l.character]) || c.sort((x, y) => x.time < y.time ? 1 : -1)[0], voice: ((project.voice_change || {}).voices || {})[l.character] || '' });
+    }
+    // optional voice change. voice-changed/ keeps each changed line with the take it was made from, so no line is paid for twice.
+    const vdir = dir + 'processed/voice-changed/', vix = readJson(vdir + 'index.json', {}), wanted = picks.filter(x => x.voice);
+    const made = x => { const e = vix[x.l.id]; return !!e && e.voice === x.voice && e.recorder === x.pick.recorder && e.take === x.pick.take && e.time === x.pick.time && existsSync(vdir + x.l.id + '.wav'); };
+    const waiting = wanted.filter(x => !made(x)), n = waiting.length, these = `${n} line${n > 1 ? 's' : ''}`;
+    if (wanted.length && project.voice_change.consent !== true) console.log(`Voice change is switched off: project.json names voices but "consent" is not true (see tools/convert-voice.mjs). ${wanted.length} lines stay as recorded.`);
+    else if (n && args.includes('--no-convert')) console.log(`${these} waiting for a voice change (${waiting.map(x => x.l.id).join(', ')}). They stay as recorded in final/ until you run this without --no-convert.`);
+    else if (n && !env().ELEVENLABS_API_KEY) console.log(`${these} waiting for a voice change, but there is no ELEVENLABS_API_KEY in .env. They stay as recorded in final/.`);
+    else if (n) {
+      console.log(`Changing the voice of ${these} with ElevenLabs (this uses credits on your account): ${waiting.map(x => x.l.id).join(', ')}`); mkdirSync(vdir, { recursive: true });
+      for (const x of waiting) {
+        writeFileSync(tmp + '/voice.mp3', await convert(`${dir}processed/${x.pick.recorder}/${x.l.id}.wav`, x.voice));
+        ffmpeg(['-i', tmp + '/voice.mp3', ...WORK, tmp + '/voice.wav']); level(tmp + '/voice.wav', vdir + x.l.id + '.wav', lufs, tmp);
+        vix[x.l.id] = { voice: x.voice, recorder: x.pick.recorder, take: x.pick.take, time: x.pick.time };
+        writeFileSync(vdir + 'index.json', JSON.stringify(vix, null, 1));      // after every line: a run that stops halfway keeps what it paid for
+      }
+    }
+    const fin = dir + 'processed/final/'; rmSync(fin, { recursive: true, force: true }); mkdirSync(fin, { recursive: true });
+    const esc = v => /[",\n]/.test(String(v)) ? '"' + String(v).replaceAll('"', '""') + '"' : String(v), rows = [['id', 'character', 'recorder', 'take', 'seconds', 'lufs', 'words_spoken', 'file', 'voice']];
+    for (const { l, pick, voice } of picks) {
+      const src = `${dir}processed/${pick.recorder}/${l.id}`, changed = voice && project.voice_change.consent === true && made({ l, pick, voice }), from = changed ? vdir + l.id + '.wav' : src + '.wav';
+      copyFileSync(from, fin + l.id + '.wav');
+      if (strength && changed) radio(from, fin + l.id + '_radio.wav', strength, { lufs, seed: seed(l.id), tmp }); else if (strength) copyFileSync(src + '_radio.wav', fin + l.id + '_radio.wav');
+      rows.push([l.id, l.character, pick.recorder, pick.take, ((statSync(from).size - 44) / 96000).toFixed(2), pick.lufs === null ? '' : pick.lufs.toFixed(1), pick.text || l.line, l.id + '.wav', changed ? voice : '']);
     }
     writeFileSync(fin + 'manifest.csv', rows.map(r => r.map(esc).join(',')).join('\n') + '\n');
-    console.log(`${rows.length - 1} of ${lines.length} lines are in ${fin} (see manifest.csv).`);
+    const vn = rows.filter(r => r[8]).length - 1;
+    console.log(`${rows.length - 1} of ${lines.length} lines are in ${fin} (see manifest.csv)` + (vn > 0 ? `, ${vn} of them with a changed voice.` : '.'));
   }
   console.log(`${done.length} takes processed.` + (only ? ` final/ was not rebuilt: run without --recorder for that.` : ''));
 }

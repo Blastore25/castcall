@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Optional: re-voices one person's processed lines in another voice, keeping their acting (ElevenLabs speech-to-speech).
+// This is the way to TRY a voice. To use one for good, put it in project.json under "voice_change" and tools/process.mjs
+// delivers that character's lines in it (see AGENTS.md, section 6). tools/voices.mjs lists the voice ids.
 //   node tools/convert-voice.mjs my-game --recorder Sam --voice <voice id> --consent [--character "Captain Wei"]
 // Run tools/process.mjs first. Uses YOUR key (ELEVENLABS_API_KEY in .env; this costs credits on your account).
 // Results: projects/<project>/processed/converted/<voice id>/<ID>.wav, levelled like the other processed files.
 //
-// --consent is required. By passing it you confirm that (1) the person who recorded these takes agreed to have their
+// --consent is required. By passing it (or by writing "consent": true under "voice_change" in project.json) you confirm that (1) the person who recorded these takes agreed to have their
 // performance converted, (2) you have the right to use the target voice (your own, a licensed one, or a designed one,
 // never a real person's voice without their written permission), and (3) you will say in your credits that AI voice
 // conversion was used. See README.md, "Voices and consent".
