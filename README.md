@@ -72,7 +72,8 @@ online: tools/push.mjs sends the script up, tools/codes.mjs or the page makes th
   channel and the online recorder posts there each time a person starts a recording session and when they have
   recorded all their lines.
 - **Get the audio.** `node tools/sync.mjs my-game` says who recorded what since last time, downloads it and
-  processes it in one go. Your agent can run it whenever you ask "anything new?".
+  processes it in one go. Your agent can run it whenever you ask "anything new?". (Recorded on your own computer
+  only? Skip this and go straight to the next step.)
 - **Then process.** `node tools/process.mjs` removes each person's room noise using the few seconds of silence
   they recorded, trims every take to the speech, and brings all lines to the same loudness. `--breaths` turns down the breathing between
   words, and `--radio medium` (or `light`, `heavy`) adds a two-way-radio version. You get `processed/final/<line id>.wav` plus a `manifest.csv`.
@@ -80,7 +81,7 @@ online: tools/push.mjs sends the script up, tools/codes.mjs or the page makes th
 ### For the person recording
 
 Open the link you were sent. There is nothing to install and no account to make: it works in the browser of a
-phone or a computer. The page walks you through the setup (pick your character, switch the microphone on, record a
+phone or a computer. The page walks you through four setup steps (your name, your character, the microphone, a
 few seconds of silence), then shows one line at a time. Press Record, say it, press Stop. Record a line as often as
 you like and choose the take you prefer.
 

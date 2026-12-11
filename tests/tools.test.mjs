@@ -111,7 +111,7 @@ test('voice change: lines of a character with a voice are converted once, land i
     r.statusCode = 404; r.end('{}');
   }).listen(0, '127.0.0.1'); await new Promise(d => eleven.once('listening', d));
   const server = await start(0, mine), url = 'http://127.0.0.1:' + server.address().port;
-  const env = { CASTCALL_PROJECTS: mine, ELEVENLABS_URL: `http://127.0.0.1:${eleven.address().port}/`, ELEVENLABS_API_KEY: 'test-key' };
+  const env = { CASTCALL_PROJECTS: mine, ELEVENLABS_URL: `http://127.0.0.1:${eleven.address().port}`, ELEVENLABS_API_KEY: 'test-key' };      // no slash at the end of the address: both forms must work
   const save = (who, id, o) => fetch(url + '/api/index?' + new URLSearchParams({ op: 'save', project: 'game', recorder: who, id }), { method: 'POST', body: wav(o) });
   const setVoices = vc => writeFileSync(pjFile, JSON.stringify({ ...PROJECT, voice_change: vc })), fin = mine + '/game/processed/final/';
   const voiceOf = () => Object.fromEntries(parseTable(readFileSync(fin + 'manifest.csv', 'utf8'), ',').slice(1).map(m => [m[0], m[8]]));
@@ -126,6 +126,7 @@ test('voice change: lines of a character with a voice are converted once, land i
     assert.notEqual(readFileSync(fin + 'CAP_0001.wav').length, readFileSync(mine + '/game/processed/Ana/CAP_0001.wav').length, 'final/ holds the changed voice, the actor\'s own file stays');
     for (const f of ['CAP_0001.wav', 'CAP_0001_radio.wav']) { const m = measure(fin + f); assert.ok(Math.abs(m.lufs + 16) < 1, `${f} is at ${m.lufs} LUFS`); }
     r = await run('process.mjs', ['game'], env); assert.equal(hits, 1, 'processing again does not pay again'); assert.equal(voiceOf().CAP_0001, VOICE);
+    r = await run('process.mjs', ['game', '--lufs', '-20'], env); assert.equal(hits, 1, 'another loudness is free'); { const m = measure(fin + 'CAP_0001.wav'), row = parseTable(readFileSync(fin + 'manifest.csv', 'utf8'), ',').find(x => x[0] === 'CAP_0001'); assert.ok(Math.abs(m.lufs + 20) < 1, `the changed line follows --lufs (${m.lufs})`); assert.ok(Math.abs(+row[5] + 20) < 1, 'and the manifest says what the file is'); }
     assert.equal((await save('Ana', 'CAP_0001', { tone: 0.6 })).status, 200);
     r = await run('process.mjs', ['game'], env); assert.equal(r.status, 0, r.stderr + r.stdout); assert.equal(hits, 2, 'a retake is converted again'); assert.ok(!sent.includes('remove_background_noise'));
     setVoices({ consent: true, noise_removal: true, voices: { Captain: VOICE } });

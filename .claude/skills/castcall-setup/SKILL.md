@@ -102,6 +102,7 @@ Check it before you tell the user it works. With a browser tool: open the page a
 at the top (the first line appears only after the four setup steps, which need a microphone). Without one:
 `curl 'http://localhost:<the port you started it on>/api/index?op=open&project=my-game'` must return the project and its lines.
 The page talks to that one address, `/api/index?op=...`; `lib/core.mjs` is the full list of what it accepts.
+A take can be up to 10 minutes long on this computer (40 seconds online).
 Takes are saved under `projects/<slug>/recordings/<Name>/takes/` as `<line id>_takeNN_YYMMDD-HHMM.wav`. The time in the
 name is the clock time of wherever that person is recording; `index.json` next to the folder keeps each take's time in
 UTC (`time`) and that person's distance from UTC in minutes (`tz`).

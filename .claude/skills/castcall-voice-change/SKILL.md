@@ -32,7 +32,8 @@ or a character needs a voice nobody in the cast has. Explain it in one or two se
    `node tools/convert-voice.mjs my-game --recorder Tom --character "Gate Guard" --voice <voice id> --consent`
    writes `processed/converted/<voice id>/<id>.wav` (run `process.mjs` first). It converts every recorded line of that
    character: tell the user how many lines that is before you run it, and have them listen. This folder is for trying
-   out only; the game files are not touched. **The try-out is paid for on its own:** these lines are converted, and
+   out only; the game files are not touched. A second try-out with the same voice writes over the first, so copy
+   the folder aside first if the user wants to compare two (for example with and without `--noise-removal`). **The try-out is paid for on its own:** these lines are converted, and
    charged, once more when you run it in step 5. Say so when you ask, and skip the try-out if the user
    would rather pay once.
 4. **Switch it on** by adding this to `project.json` (the keys are the `character` text of `lines.json`, exactly):
@@ -48,7 +49,9 @@ or a character needs a voice nobody in the cast has. Explain it in one or two se
 
    Then run `node tools/check.mjs my-game`: it reports a wrong shape and any name in `voices` that is not a character
    of the script.
-5. **Count, ask, then run.** `node tools/process.mjs my-game --no-convert` sends nothing and prints a line such as
+5. **Count, ask, then run.** In both commands below, repeat the options this project is processed with (for example
+   `--breaths`): they are not remembered, and the voice is changed from the processed take, so decide on `--breaths`
+   before the first conversion. `node tools/process.mjs my-game --no-convert` sends nothing and prints a line such as
    `2 lines waiting for a voice change (...)` among its output. Tell the user that number, and after their yes run
    `node tools/process.mjs my-game`. It prints `Changing the voice of N lines with ElevenLabs` with
    the line ids, converts them, and puts them in `processed/final/` in place of the recorded voice.
@@ -63,6 +66,8 @@ What to know afterwards:
 - **It keeps itself up to date.** Every later `sync.mjs` or `process.mjs` run converts only lines whose chosen take
   is new or changed, so a line is paid for once. By switching it on, the user agreed to that for new takes of those
   characters; still say in your report how many lines were converted.
+- **To convert a line again** although its take did not change (after adding `--breaths`, say): delete that line's
+  file in `processed/voice-changed/` and process again. It is charged again, so ask first.
 - **To see the cost before spending:** `node tools/process.mjs my-game --no-convert` sends nothing and prints how
   many lines are waiting. `sync.mjs my-game --no-convert` does the same after downloading, when it has something new to process. Do this first when many
   lines are waiting, tell the user the number, and run without the option after their yes.

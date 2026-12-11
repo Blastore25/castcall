@@ -16,7 +16,7 @@ game-ready audio. There is one code base: `lib/core.mjs` serves both versions.
 | The game has no script yet: write the lines with the user | `castcall-write-script` | `.claude/skills/castcall-write-script/SKILL.md` |
 | Turn the game's script into a CastCall project and run the recorder on this computer | `castcall-setup` | `.claude/skills/castcall-setup/SKILL.md` |
 | Only if the user wants a remote cast: put it online on *their* Vercel account and make the links | `castcall-online` | `.claude/skills/castcall-online/SKILL.md` |
-| After recording: download, process, and put the audio into the game ("anything new?") | `castcall-sync` | `.claude/skills/castcall-sync/SKILL.md` |
+| After recording, online or on this computer: download if online, process, and put the audio into the game ("anything new?") | `castcall-sync` | `.claude/skills/castcall-sync/SKILL.md` |
 | Optional: the same performance in another voice, with the user's own ElevenLabs account | `castcall-voice-change` | `.claude/skills/castcall-voice-change/SKILL.md` |
 | Optional: check that the recorded words match the script | `castcall-check-words` | `.claude/skills/castcall-check-words/SKILL.md` |
 

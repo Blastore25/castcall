@@ -8,7 +8,12 @@ description: Bring recorded voice lines into the game: check whether anyone reco
 Before anything else, read the rules in `AGENTS.md` at the top of the CastCall folder: they apply to every step here.
 Run every command from the CastCall folder. `my-game` stands for the project's folder name under `projects/`.
 
-Recorded online: one command does it all, and it is the one to run when the user asks whether anything new came in.
+There are two cases:
+
+- **Recorded on this computer only** (no online recorder): run `node tools/process.mjs my-game`, then
+  `node tools/report.mjs my-game`. `sync.mjs` is not for this case: it needs the online recorder and stops with
+  "Missing in .env".
+- **Recorded online:** one command does it all, and it is the one to run when the user asks whether anything new came in.
 
 ```bash
 node tools/sync.mjs my-game        # says who recorded which lines since last time, downloads, processes, reports
@@ -18,7 +23,8 @@ It prints `Nothing new` and processes nothing when no take was downloaded and no
 changed since the last run. After a run that did bring something new, copy
 the new files into the game again (see below) and tell the user which lines are still missing: `manifest.csv` lists
 the lines that have audio, and `process.mjs` prints how many of the script's lines that is. Options after the project name go to
-`process.mjs`. The three steps it runs can also be run one by one (and are all you need for a local recording):
+`process.mjs`. **Options are not remembered:** pass the same ones on every `process.mjs` and `sync.mjs` run for a
+project (a run without `--breaths` puts the breathing back), and tell the user which ones the project uses. The three steps it runs can also be run one by one (and are all you need for a local recording):
 
 ```bash
 node tools/pull.mjs my-game        # only if recorded online: downloads new takes

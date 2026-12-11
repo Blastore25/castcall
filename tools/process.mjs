@@ -135,9 +135,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const when = t => { const d = new Date(t); return isNaN(d) ? '' : new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace('T', ' '); };      // on this computer's clock
     for (const { l, pick, voice } of picks) {
       const src = `${dir}processed/${pick.recorder}/${l.id}`, changed = voice && project.voice_change.consent === true && made({ l, pick, voice }), from = changed ? vdir + l.id + '.wav' : src + '.wav';
-      copyFileSync(from, fin + l.id + '.wav');
-      if (strength && changed) radio(from, fin + l.id + '_radio.wav', strength, { lufs, seed: seed(l.id), tmp }); else if (strength) copyFileSync(src + '_radio.wav', fin + l.id + '_radio.wav');
-      rows.push([l.id, l.character, pick.recorder, pick.take, ((statSync(from).size - 44) / 96000).toFixed(2), pick.lufs === null ? '' : pick.lufs.toFixed(1), pick.text || l.line, l.id + '.wav', changed ? voice : '', when(pick.time)]);
+      const m = changed ? level(from, fin + l.id + '.wav', lufs, tmp) : (copyFileSync(from, fin + l.id + '.wav'), pick);      // a changed voice was stored at the loudness of the run that made it
+      if (strength && changed) radio(fin + l.id + '.wav', fin + l.id + '_radio.wav', strength, { lufs, seed: seed(l.id), tmp }); else if (strength) copyFileSync(src + '_radio.wav', fin + l.id + '_radio.wav');
+      rows.push([l.id, l.character, pick.recorder, pick.take, ((statSync(fin + l.id + '.wav').size - 44) / 96000).toFixed(2), m.lufs === null ? '' : m.lufs.toFixed(1), pick.text || l.line, l.id + '.wav', changed ? voice : '', when(pick.time)]);
     }
     writeFileSync(fin + 'manifest.csv', rows.map(r => r.map(esc).join(',')).join('\n') + '\n');
     const vn = rows.filter(r => r[8]).length - 1;

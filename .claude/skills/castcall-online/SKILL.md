@@ -29,7 +29,9 @@ npx vercel deploy --prod --yes                               # prints the addres
 Then:
 
 1. `node tools/setup.mjs url https://<the address>` writes the address into `.env` for you. Do not open `.env` to do it.
-2. `node tools/push.mjs my-game` sends the script and settings. Run it again after every change to them.
+2. `node tools/push.mjs my-game` sends the script and settings. Run it again after every change to them. It never
+   uploads recordings: takes recorded on this computer stay here, so the remote cast will not hear them under
+   "Listen to the cast". Once there is a remote cast, have everyone record online, the owner too (with the owner link).
 3. `node tools/codes.mjs my-game add Maria Tom` gives each person their own code. The name (letters, digits, `_`) is the
    name their takes are filed under, so use the names in `cast` and `suggest`. A person can listen to everyone's
    chosen takes but can only record, choose and delete under their own name. A code opens only the project it was

@@ -11,7 +11,8 @@ Run every command from the CastCall folder. `my-game` stands for the project's f
 1. Find where the game wants voice: dialogue triggers, cutscenes, barks (combat shouts, pickups, idle chatter),
    UI or radio prompts, tutorial text shown without audio. List them with where each plays.
 2. List the characters, with one line each on who they are and how they talk. Ask the user to correct it.
-3. Draft the lines in a document in the game's repository, for example `docs/voice-script.md` (that document is
+3. Draft the lines in a document in the game's repository, for example `docs/voice-script.md` (if there is no game
+   folder yet, ask the user where to keep it; that document is
    the source of truth, not `lines.json`). A table with one row per line works well: id, character, line, where it
    plays, direction. Here you are the writer, so the "do not invent lines" rule of the `castcall-setup` skill does not apply, but stay
    inside what the game's files and the user tell you about the story. Keep lines short enough to say in one
