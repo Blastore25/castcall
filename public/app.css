@@ -177,3 +177,8 @@ body.listening #side, body.listening main, body.listening #coach, body.listening
 .pp { display: flex; gap: .4rem .7rem; align-items: baseline; flex-wrap: wrap; border: 1px solid var(--edge); border-radius: 6px; padding: .6rem .8rem; } .pp span { color: var(--dim); font-size: .87rem; flex: 1; min-width: 12rem; }
 .pc { display: flex; gap: .7rem; align-items: center; justify-content: space-between; font-size: .9rem; } .pc select { min-width: 11rem; }
 .pp .lk { display: flex; gap: .5rem; flex: 1 1 100%; } .pp .lk input { font: .85rem var(--script); flex: 1; min-width: 0; } .pp p { flex: 1 1 100%; }
+
+/* Help: the note shown next to whatever is pointed at while "Show help" is on */
+#tip { position: fixed; z-index: 50; max-width: 22rem; margin: 0; padding: .5rem .7rem; background: var(--marker); color: var(--on-marker); border-radius: 6px; font-size: .87rem; pointer-events: none; box-shadow: 0 4px 14px #0008; }
+.helped { outline: 2px dashed var(--marker); outline-offset: 2px; }
+#helpBtn[aria-pressed=true] { border-color: var(--marker); color: var(--marker); }

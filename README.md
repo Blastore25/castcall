@@ -60,7 +60,9 @@ online: tools/push.mjs sends the script up, tools/codes.mjs or the page makes th
 - **Hear it as it comes in.** "Listen to the cast" on the same page shows the whole script in order, with a play
   button on every recorded line. With your owner link you see every take and can choose or delete any of them, and
   the page tells you which takes are new since you last looked.
-- **Run the cast from the page.** With the owner link, "Cast and links" lists everyone in the cast with their
+- **Help on every part of the page.** "Show help" switches on short notes: point at any button or area (or tab to it)
+  and a label says what it does.
+- **Run the cast from the page.** With the owner link, "Cast and links settings" lists everyone in the cast with their
   personal link next to them, ready to copy. Add a person, make or cancel a link, and choose who plays which
   character there. "Remove" takes a person out of the project: it cancels their link, deletes their recordings
   from the recorder and frees their characters (copies you already pulled stay on your computer). Each link is
@@ -122,7 +124,7 @@ None of this is needed to record or process.
 
 - CastCall has no server of its own and no account. Everything runs on your computer or in your own Vercel project.
 - Online, each person has their own access code, which you can cancel on its own and which opens only the project
-  it was made for. Under "Cast and links" you decide whether the cast sees the whole script or only their
+  it was made for. Under "Cast and links settings" you decide whether the cast sees the whole script or only their
   scenes, and whether they may record any character or only their own. A person can listen to everyone's
   chosen takes but can only record, choose and delete under their own name; you, the owner, can do it for anyone. The store holds only a
   fingerprint of each code, and recordings are in a private store that only the code-checked recorder can read.

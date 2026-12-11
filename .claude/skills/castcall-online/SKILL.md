@@ -36,7 +36,7 @@ Then:
    made for: someone in two of the user's games gets one link per game.
 4. Tell the user to run `node tools/codes.mjs my-game` themselves to see each person's link, and to send each link privately.
    Also tell them to run `node tools/codes.mjs owner` for their own owner link, and never to share that one. With it
-   they can do steps 3 and 4 in the page instead ("Cast and links"): add a person, choose who plays which character,
+   they can do steps 3 and 4 in the page instead ("Cast and links settings"): add a person, choose who plays which character,
    make each person's link and copy it. The page keeps showing the links it made, in that browser only; a link made
    with `codes.mjs` shows there as "made somewhere else". Neither command is for you to run:
    their output is codes.
@@ -56,7 +56,7 @@ read `npx vercel <command> --help` rather than guessing, and never work around a
 
 ## What the owner can do in the page
 
-With the owner link, "Cast and links" lists everyone in the cast with their personal link, and lets the owner add a person, make or cancel a link, remove a person (cancels their link, deletes their recordings online and frees their characters; takes already pulled stay on the owner's computer), choose who plays which character, and set what the cast can see and record (the whole script or only their scenes; any character or only their own: `access` in `project.json`, described in the `castcall-setup` skill). The owner is never limited: they can record any line under any name. What they change there wins over the files (see the rules in `AGENTS.md`).
+With the owner link, "Cast and links settings" lists everyone in the cast with their personal link, and lets the owner add a person, make or cancel a link, remove a person (cancels their link, deletes their recordings online and frees their characters; takes already pulled stay on the owner's computer), choose who plays which character, and set what the cast can see and record (the whole script or only their scenes; any character or only their own: `access` in `project.json`, described in the `castcall-setup` skill). The owner is never limited: they can record any line under any name. What they change there wins over the files (see the rules in `AGENTS.md`).
 
 ## A message when someone records (optional)
 

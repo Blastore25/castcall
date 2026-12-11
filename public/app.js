@@ -194,7 +194,7 @@ let ALL = {}, seq = 0, sel = null, nowId = '', SEEN = '', LINKED = [], HASHES = 
 const fresh = r => Object.values(ALL[r].takes || {}).flat().filter(t => t.time > SEEN).length;
 function lsLabel() { const n = VIEW !== 'listen' && SEEN ? Object.keys(ALL).reduce((a, r) => a + fresh(r), 0) : 0;
   $('listenBtn').textContent = VIEW === 'listen' ? 'Back to recording' : 'Listen to the cast' + (n ? ` (${n} new)` : '');
-  $('castBtn').textContent = VIEW === 'cast' ? 'Back to recording' : 'Cast and links'; $('castBtn').hidden = !CFG.admin; }
+  $('castBtn').textContent = VIEW === 'cast' ? 'Back to recording' : 'Cast and links settings'; $('castBtn').hidden = !CFG.admin; }
 const best = l => { const rs = Object.keys(ALL).filter(r => ALL[r].kept[l.id]), sg = (CFG.project.suggest || {})[l.character]; return rs.includes(sg) ? sg : rs[0]; };      // whose take plays for a line
 function mark(id) { nowId = id; document.querySelectorAll('#lsPage .ll').forEach(d => { d.classList.toggle('on', d.dataset.id === id); if (id && d.dataset.id === id) d.scrollIntoView({ block: 'nearest' }); }); }
 function stopSeq() { seq++; player.pause(); mark(''); }
@@ -234,7 +234,7 @@ function openView(v) { if (!PROJECT || recording || toning) return; stopSeq(); s
   if (VIEW) loadAll(); else if (step > 4) refresh().catch(fail); }
 $('listenBtn').onclick = () => openView('listen'); $('castBtn').onclick = () => openView('cast');
 
-// ---- the owner's "Cast and links" view: who the cast are, each person's link, and who plays whom.
+// ---- the owner's "Cast and links settings" view: who the cast are, each person's link, and who plays whom.
 // A link's code is made here in the browser and the server is only sent its SHA-256. This browser remembers the codes it
 // made (per project), so their links stay on show here; a link made anywhere else cannot be shown, only replaced.
 const links = () => { try { return JSON.parse(pmem('links')) || {}; } catch (e) { return {}; } }, keepLink = (name, v) => { const o = links(); if (v) o[name] = v; else delete o[name]; pmem('links', JSON.stringify(o)); };
@@ -434,6 +434,97 @@ $('todo').onchange = () => refresh().catch(fail); $('auto').onchange = () => mem
 $('sideBtn').onclick = () => document.body.classList.toggle('drawer');
 document.addEventListener('click', e => { if (document.body.classList.contains('drawer') && !$('side').contains(e.target) && e.target !== $('sideBtn')) document.body.classList.remove('drawer'); });
 $('gateForm').onsubmit = e => { e.preventDefault(); mem('code', $('codeIn').value.trim()); $('codeErr').textContent = ''; start().catch(() => { $('codeErr').textContent = 'That code was not accepted.'; }); };
+// ---- Help: with "Show help" on, pointing at (or tabbing to) any part of the page shows a short note on what it is for.
+// Each entry: a selector, the start of the button's text when the selector alone is not enough, and the note.
+const HELP = [
+  ['#helpBtn', '', 'Switches these notes on and off.'],
+  ['#switch', '', 'Go back to the list of projects and open another one.'],
+  ['#fWho', '', 'Who is recording. Every take is saved under this name, so pick your own.'],
+  ['#fChar', '', 'Which character’s lines are listed. Characters suggested for you come first.'],
+  ['#micBtn', '', 'Asks the browser for your microphone. Nothing is recorded until you press Record.'],
+  ['#fMic', '', 'The microphone used for recording. Choose another one here if you have several.'],
+  ['#fGain', '', 'Makes the microphone louder or quieter before recording. Keep the meter out of the red.'],
+  ['#fTone', '', 'Records a few seconds of your silent room. It is used later to clean hum and hiss from your takes.'],
+  ['#listenBtn', '', 'Opens the whole script with everyone’s recordings, to hear how the scenes sound together.'],
+  ['#castBtn', '', 'Owner only: the people in the cast, their personal links, who plays whom, and what the cast may see and record.'],
+  ['#layReset', '', 'Puts every area back where it was before you moved or resized them.'],
+  ['#badge', '', 'Where your takes are kept, and what your link lets you do.'],
+  ['.grip', '', 'Drag to move this area next to, above or below another one. Arrow keys work too.'],
+  ['.sizer', '', 'Drag to resize the areas on both sides. Double-click to put it back.'],
+  ['#brand', '', 'The project you are recording for.'],
+  ['#bar', '', 'Setup: who you are, which character, your microphone and its level.'],
+  ['#coach', '', 'The next thing to do. It walks you through the four setup steps, then stays out of the way.'],
+  ['#pbar, #progress', '', 'How many of the listed lines have a take.'],
+  ['label:has(#todo)', '', 'Hides the lines you have already recorded.'],
+  ['label:has(#auto)', '', 'Jumps to the next line by itself when a take is saved.'],
+  ['#list button', '', 'A line of the script. Click to go to it. A green dot means it has a take.'],
+  ['#side', '', 'All the lines for the chosen character, in story order.'],
+  ['#before, #after', '', 'The lines just before and after yours, for context. “Hear it” plays the other person’s take if there is one.'],
+  ['#direction', '', 'How the line should be delivered.'],
+  ['#flags', '', 'Notes on this line: a key line must be said exactly as written; “Your wording” means you proposed a change.'],
+  ['#cue', '', 'The line to record, with the character who says it and how to say it.'],
+  ['#when', '', 'The moment in the game when this line is heard.'],
+  ['#editBtn', '', 'Suggest other words for this line. The owner sees your wording next to the script’s.'],
+  ['#resetBtn, #editReset', '', 'Drops your wording and goes back to the script’s.'],
+  ['#editSave', '', 'Keeps your wording for this line and shows it as the text to record.'],
+  ['#edit', '', 'Type the words you would rather say for this line.'],
+  ['#page', '', 'The script page: the scene, the line to record and the lines around it.'],
+  ['#prev', '', 'Previous line (← key).'],
+  ['#next', '', 'Next line (→ or Enter).'],
+  ['#rec', '', 'Starts recording; press again to stop (Space). The take is saved when you stop.'],
+  ['#play', '', 'Plays the take chosen for this line (P).'],
+  ['#meter, #meterTxt', '', 'How loud the microphone is right now. Green is good; red means too loud.'],
+  ['#console', '', 'Recording controls and the microphone level.'],
+  ['#pace', '', 'How long the line should take, first word to last. Finish inside the green zone.'],
+  ['#wave', '', 'The shape of your last take: tall means loud, flat means silence.'],
+  ['#pl', '', 'The player: play, pause and move through whatever is playing.'],
+  ['#takes button', 'Play', 'Plays this take.'],
+  ['#takes button', 'Use this one', 'Makes this the take that counts for the line.'],
+  ['#takes button', 'Delete', 'Deletes this take for good. It asks once more first.'],
+  ['#takes button', 'Really', 'Click again to delete this take for good.'],
+  ['#takes', '', 'Every take of this line under your name. One is marked as the chosen one.'],
+  ['#help', '', 'Short advice on level and room tone, and the keyboard keys.'],
+  ['#deck', '', 'Your takes of this line, with the player.'],
+  ['#lsAll', '', 'Plays every recorded line from the top, one after another, like a read-through.'],
+  ['#lsStop', '', 'Stops the playback.'],
+  ['#lsFresh', '', 'Looks for takes recorded since this view was opened.'],
+  ['label:has(#lsOnly)', '', 'Hides the lines nobody has recorded yet.'],
+  ['#lsSum, #lsWho', '', 'How much of the script is recorded, and by whom.'],
+  ['#lsPage button', '▶ Play the recordings', 'Plays the recorded lines of this part in order.'],
+  ['#lsPage button', '▶', 'Plays this person’s take of the line. A tick marks the chosen take.'],
+  ['#lsPage button', 'Use this one', 'Makes the selected take the one that counts for this line.'],
+  ['#lsPage button', 'Delete', 'Deletes the selected take for good. It asks once more first.'],
+  ['#lsPage button', 'Really', 'Click again to delete the selected take for good.'],
+  ['#lsPage', '', 'The whole script in story order, with the takes recorded for each line.'],
+  ['#lsHead', '', 'Listen to the cast: play the script through with everyone’s recordings.'],
+  ['.lk input', '', 'This person’s personal link. It opens the recorder as them, for this project only. Send it to them privately.'],
+  ['#pplList button', 'Copy', 'Copies the link, ready to paste into a message to this person.'],
+  ['#pplList button', 'Make a new link', 'Makes a fresh link for this person. The one they have stops working.'],
+  ['#pplList button', 'Make a link', 'Makes this person’s personal link.'],
+  ['#pplList button', 'Cancel their link', 'Shuts this person out: their link stops working. Their recordings stay.'],
+  ['#pplList button', 'Remove', 'Takes this person out of the project: cancels their link, deletes their recordings and frees their characters.'],
+  ['#pplList button', 'Really', 'Click again to go ahead. This cannot be undone.'],
+  ['.pp', '', 'One person in the cast: how much they have recorded, and their link.'],
+  ['#pplName, #pplAdd', '', 'Adds a person to the cast. Give them a link afterwards.'],
+  ['#pplChars .pc', '', 'Who is asked to record this character. Their recorder opens on it, and their take is the one preferred.'],
+  ['label:has(#accScript)', '', 'Whether the cast see and hear the whole script, or only the scenes their own characters are in.'],
+  ['label:has(#accRecord)', '', 'Whether the cast may record any character, or only the ones given to them.'],
+  ['#ppl', '', 'Cast and links settings: the people, their links, who plays whom, and what they may see and record.'],
+];
+let helped = null;
+function helpAt(t) {
+  let found = null;
+  for (let n = t instanceof Element ? t : null; n && !found; n = n.parentElement) found = HELP.find(([s, starts]) => n.matches(s) && (!starts || n.textContent.trim().startsWith(starts))) && n;
+  if (found === helped) return; if (helped) helped.classList.remove('helped'); helped = found; const tip = $('tip'); tip.hidden = !found; if (!found) return;
+  found.classList.add('helped'); tip.textContent = HELP.find(([s, starts]) => found.matches(s) && (!starts || found.textContent.trim().startsWith(starts)))[2];
+  const r = found.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, below = Math.min(r.bottom, innerHeight) + 8;      // under the element, or above it when there is no room
+  tip.style.left = Math.max(8, Math.min(Math.max(r.left, 0), innerWidth - w - 8)) + 'px'; tip.style.top = (below + h < innerHeight ? below : Math.max(8, Math.max(r.top, 0) - h - 8)) + 'px';
+}
+const helpOn = on => { mem('help', on ? '1' : ''); $('helpBtn').textContent = on ? 'Hide help' : 'Show help'; $('helpBtn').setAttribute('aria-pressed', on); if (!on) helpAt(null); };
+$('helpBtn').onclick = () => helpOn(!mem('help')); helpOn(!!mem('help'));
+for (const ev of ['mouseover', 'focusin']) document.addEventListener(ev, e => { if (mem('help')) helpAt(e.target); });
+document.addEventListener('mouseleave', () => helpAt(null)); document.addEventListener('scroll', () => helpAt(null), true);
+
 document.addEventListener('keydown', e => { if (['SELECT', 'INPUT', 'TEXTAREA'].includes(e.target.tagName) || step <= 4 || !$('listen').hidden || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === 'Space') { e.preventDefault(); toggle(); } else if (e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); go(1); }
   else if (e.key === 'ArrowLeft') go(-1); else if (e.key.toLowerCase() === 'p') $('play').click(); });

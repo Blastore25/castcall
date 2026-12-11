@@ -21,7 +21,8 @@
   <label class="fld" id="fGain"><span>Input gain <output id="gainTxt">0 dB</output></span><input type="range" id="gain" min="-12" max="24" step="1" value="0"></label>
   <div class="fld" id="fTone"><span>Room tone</span><span class="row"><button id="toneBtn" type="button">Record room tone</button><span id="toneTxt"></span></span></div>
   <button id="listenBtn" type="button">Listen to the cast</button>
-  <button id="castBtn" type="button" hidden>Cast and links</button>
+  <button id="castBtn" type="button" hidden>Cast and links settings</button>
+  <button id="helpBtn" type="button" aria-pressed="false">Show help</button>
   <button id="layReset" class="quiet" type="button" hidden>Reset layout</button>
   <p id="badge"></p>
   <button class="grip" type="button" draggable="true" data-pane="bar" title="Move this area. Drag it onto the left or right edge of another area to stand beside it, or onto its top or bottom half to share its column. Arrow keys work too." aria-label="Move this area">⠿</button>
@@ -49,7 +50,7 @@
     <p id="lsMsg" class="bad"></p>
   </div>
   <div id="ppl">
-    <h2>Cast and links</h2>
+    <h2>Cast and links settings</h2>
     <p id="pplHow"></p>
     <div id="pplList"></div>
     <div class="row"><input id="pplName" placeholder="New person’s name" maxlength="30" aria-label="New person’s name"><button id="pplAdd" type="button">Add person</button></div>
@@ -112,4 +113,5 @@
   </section>
   </div>
 </main>
+<p id="tip" role="tooltip" hidden></p>
 <script src="app.js"></script></body></html>

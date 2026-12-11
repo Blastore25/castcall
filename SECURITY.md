@@ -39,7 +39,7 @@ network cannot reach it. There are no codes: whoever can use the computer can us
   remembers it until you clear that site's data.
 - **A link made in the page stays in the browser that made it.** The code is made in your browser and only its
   fingerprint is sent, so the store never holds a usable link. That browser remembers the code (in its site data, next
-  to your owner code) and keeps the link on show under "Cast and links". Any other device can only replace the link,
+  to your owner code) and keeps the link on show under "Cast and links settings". Any other device can only replace the link,
   not show it. Clearing the site's data removes the links from view; make new ones if needed. CastCall sends no email
   and stores no addresses.
 - **A notification webhook address is a secret.** Anyone who has it can post in that channel. It lives in `.env` and
@@ -47,7 +47,7 @@ network cannot reach it. There are no codes: whoever can use the computer can us
 - **A code opens one project.** It is refused for every other project on the same recorder, and the list of projects
   shows that person only theirs. Links made before this rule existed stop working: make new ones.
 - **Anyone with a valid code can read the script and hear every chosen take of the project**, unless you limit the
-  cast to their own scenes under "Cast and links" (the server then leaves the lines and recordings of the other scenes out of what it sends; they still see the
+  cast to their own scenes under "Cast and links settings" (the server then leaves the lines and recordings of the other scenes out of what it sends; they still see the
   names of the cast and of every character, and who plays whom). Give codes only to
   people you trust with both. A code records, chooses and deletes only under its own name, so someone who gets
   hold of another person's link can act as that person until you remove the code.

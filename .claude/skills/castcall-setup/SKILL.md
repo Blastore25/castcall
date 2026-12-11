@@ -61,7 +61,7 @@ A list with one object per line, in the order the lines happen in the game.
 - `access`: optional, what a person with a personal link may do online. `"script": "scenes"` shows them only the
   sections their characters speak in (script, recordings and context); the default `"all"` shows the whole script.
   `"record": "assigned"` lets them record only the characters given to them in `suggest`; the default `"any"` lets them
-  record any character. The owner is never limited, and can change both in the page under "Cast and links". It only
+  record any character. The owner is never limited, and can change both in the page under "Cast and links settings". It only
   matters online: leave it out for a recording on this computer, and ask the user which they want when you put the
   recorder online; with `"scenes"` or `"assigned"`, a person with no character in `suggest` sees or records nothing.
 - `voice_change`: optional, and only after the user asked for it. See the `castcall-voice-change` skill.
@@ -106,7 +106,7 @@ Takes are saved under `projects/<slug>/recordings/<Name>/takes/` as `<line id>_t
 name is the clock time of wherever that person is recording; `index.json` next to the folder keeps each take's time in
 UTC (`time`) and that person's distance from UTC in minutes (`tz`).
 
-On this computer the page's "Cast and links" view (add a person, who plays whom, what the cast may see and record)
+On this computer the page's "Cast and links settings" view (add a person, who plays whom, what the cast may see and record)
 writes straight into `project.json`. Read the file again before you edit it after the user has had the page open. The server listens on this computer only. To let
 other people record, use the online version: browsers refuse the microphone on plain `http://` addresses.
 
