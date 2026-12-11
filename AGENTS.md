@@ -75,4 +75,10 @@ inside the CastCall folder, and run every CastCall command from the CastCall fol
 | `push.mjs` answers 500 | The Blob store is not connected to the Vercel project, or the account is over its storage limit. |
 | Recording stops by itself after 40 seconds online | Takes are limited to 40 seconds online. Split the line, or record it locally. |
 | "ElevenLabs answered 401" or "404" | 401: the key in `.env` is wrong or lacks permission (speech-to-speech, voices read). 404: the voice id is not in the user's account: run `node tools/voices.mjs`. |
+| The page says a take "is clipped before it reaches the browser" | The microphone's input level is too high in the computer's sound settings, so loud words are cut flat before the recorder sees them; the recorder's own gain slider cannot fix that. The person lowers the input level (or the gain knob on the microphone or interface) and records again. Check takes made earlier on that microphone too. |
+| The page says a take "has gaps" or "is completely silent" | The browser lost the microphone signal for a moment. Record again; if it repeats, the person closes other tabs and apps that use the microphone, or closes the browser completely and opens it again. |
+| The page says a take is "N s long for M s of recording" | The browser's audio did not keep time. Reload the page and record again. |
+| The page says the browser "is still applying" noise suppression, echo cancellation or automatic gain | Another tab or app that uses the microphone is forcing it. Close it and switch the microphone on again. |
+| Breathing is audible between words | Process with `--breaths` (`castcall-sync` skill). |
+| A changed voice garbles words | The take has noise in it. Set `"noise_removal": true` (`castcall-voice-change` skill). |
 | Processed lines are cut too early or late | A noisy room. Ask for a new room tone, or try `--denoise 20`. |
