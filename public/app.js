@@ -369,7 +369,9 @@ async function openMic() {
   gainNode = ctx.createGain(); setGain(); srcNode.connect(gainNode); gainNode.connect(node); gainNode.connect(analyser);
   node.port.onmessage = e => { if (recording || toning) { chunks.push(e.data); for (const v of e.data) { const a = Math.abs(v); if (a > takePeak) takePeak = a; if (a > 0.03 && firstAt < 0) firstAt = pos; pos++; } } };
   await ctx.resume(); await mics(); mem('mic', $('mic').value); meter(); $('micBtn').hidden = true;
-  $('meterTxt').textContent = 'Microphone is on. Say a few words and watch the meter move.'; if (step === 3) setup(4);
+  const got = stream.getAudioTracks()[0].getSettings(), fx = [got.echoCancellation && 'echo cancellation', got.noiseSuppression && 'noise suppression', got.autoGainControl && 'automatic gain'].filter(Boolean);
+  $('meterTxt').textContent = fx.length ? `Microphone is on, but the browser is still applying ${fx.join(', ')} to it, which can make takes sound gated. Another tab or app using the microphone may be the cause: close it and switch the microphone on again.` : 'Microphone is on. Say a few words and watch the meter move.';
+  $('meterTxt').className = fx.length ? 'clip' : ''; if (step === 3) setup(4);
 }
 function setGain() { const d = +$('gain').value; $('gainTxt').textContent = (d > 0 ? '+' : '') + d + ' dB'; if (gainNode) gainNode.gain.value = 10 ** (d / 20); mem('gain', d); }
 $('gain').value = mem('gain') || 0; setGain(); $('gain').oninput = setGain;
@@ -394,6 +396,9 @@ function wav(f32, rate) {      // 16-bit mono WAV
   b.setUint32(24, rate, true); b.setUint32(28, rate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); s(36, 'data'); b.setUint32(40, f32.length * 2, true);
   f32.forEach((v, i) => b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true)); return b.buffer;
 }
+// a working microphone never gives 30 ms of exact zeros: such a stretch inside a take means the browser lost the signal for a moment
+const gaps = (x, rate) => { let a = 0, b = x.length - 1; while (a < x.length && x[a] === 0) a++; while (b > a && x[b] === 0) b--; let n = 0, run = 0; for (let i = a; i <= b; i++) { if (x[i] === 0) run++; else { if (run >= rate * 0.03) n++; run = 0; } } return a >= x.length ? -1 : n; };
+const GAPS = 'the browser lost the microphone signal while recording. Record it again. If it keeps happening, close other tabs and apps that use the microphone, or close the browser completely and open it again.';
 const gather = () => { const n = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n); let o = 0; chunks.forEach(c => { all.set(c, o); o += c.length; }); return all; };
 
 // ---- room tone
@@ -401,9 +406,9 @@ $('toneBtn').onclick = async () => {
   if (recording || toning) return; const t = $('toneTxt');
   try { if (!stream) await openMic(); await ctx.resume(); player.pause(); chunks = []; takePeak = 0; toning = true; $('toneBtn').disabled = true; t.className = 'warn';
     for (let s = 4; s > 0; s--) { t.textContent = `Stay silent… ${s}`; await new Promise(r => setTimeout(r, 1000)); }
-    const all = gather(); toning = false; let q = 0; for (const v of all) q += v * v; const db = 10 * Math.log10(Math.max(q / Math.max(all.length, 1), 1e-12));
+    const all = gather(); toning = false; if (gaps(all, ctx.sampleRate) > 0) throw new Error('the room tone has gaps: ' + GAPS); let q = 0; for (const v of all) q += v * v; const db = 10 * Math.log10(Math.max(q / Math.max(all.length, 1), 1e-12));
     t.textContent = 'Saving…'; ST = await api('tone', { db: db.toFixed(1) }, { body: wav(all, ctx.sampleRate) }); toneDone = true; showTone(); if (step === 4) setup(5); else show();
-  } catch (e) { toning = false; (step <= 4 ? $('coachErr') : t).textContent = 'Problem: ' + e.message; }
+  } catch (e) { toning = false; if (step <= 4) showTone(); (step <= 4 ? $('coachErr') : t).textContent = 'Problem: ' + e.message; }
   $('toneBtn').disabled = false;
 };
 // ---- recording a take
@@ -418,9 +423,10 @@ async function toggle() {
     if (all.length < ctx.sampleRate * 0.3) { $('msg').textContent = 'Too short, nothing saved.'; return; }
     $('meterTxt').textContent = 'Saving…'; playing = '';
     ST = await api('save', { id: l.id, character: l.character, text: text(l), peak: db.toFixed(1), secs: secs.toFixed(1), tz: -new Date().getTimezoneOffset() }, { body: wav(all, ctx.sampleRate) });
-    $('meterTxt').textContent = clipped ? 'Clipped (peak 0 dB): step back from the microphone or turn the gain down, and record it again.' : db < -24 ? `Saved, but it is quiet (peak ${db.toFixed(1)} dB): get closer or turn the gain up.` : `Saved. You spoke for ${secs.toFixed(1)} s${tg ? ' (' + verdict(secs, tg) + ')' : ''}, peak ${db.toFixed(1)} dB.`;
-    $('meterTxt').className = clipped ? 'clip' : ''; await refresh(l.id); draw(all);
-    if ($('auto').checked && !clipped) go(1);
+    const gp = gaps(all, ctx.sampleRate);
+    $('meterTxt').textContent = gp < 0 ? 'Saved, but the take is completely silent: ' + GAPS : gp ? `Saved, but the take has ${gp} gap${gp > 1 ? 's' : ''}: ` + GAPS : clipped ? 'Clipped (peak 0 dB): step back from the microphone or turn the gain down, and record it again.' : db < -24 ? `Saved, but it is quiet (peak ${db.toFixed(1)} dB): get closer or turn the gain up.` : `Saved. You spoke for ${secs.toFixed(1)} s${tg ? ' (' + verdict(secs, tg) + ')' : ''}, peak ${db.toFixed(1)} dB.`;
+    $('meterTxt').className = clipped || gp ? 'clip' : ''; await refresh(l.id); draw(all);
+    if ($('auto').checked && !clipped && !gp) go(1);
   } catch (e) { recording = false; recLook(false); $('msg').textContent = 'Problem: ' + e.message + '. The take was not saved.'; }
 }
 function draw(x) {
