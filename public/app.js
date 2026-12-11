@@ -187,11 +187,12 @@ $('plSeek').onchange = () => { if (player.duration) player.currentTime = $('plSe
 
 // ---- Listen: the whole script in order with everyone's chosen takes, to hear how the scenes sound together.
 // With the owner link (or on your own computer) every take is listed, and any of them can be chosen or deleted.
-let ALL = {}, seq = 0, sel = null, nowId = '', SEEN = '', LINKED = [];
+let ALL = {}, seq = 0, sel = null, nowId = '', SEEN = '', LINKED = [], HASHES = {}, VIEW = '';      // VIEW: '' recording, 'listen', or 'cast' (the owner's cast and links)
 // the owner sees which takes arrived since they last opened this view (remembered in this browser, per project)
 const fresh = r => Object.values(ALL[r].takes || {}).flat().filter(t => t.time > SEEN).length;
-function lsLabel() { const n = $('listen').hidden && SEEN ? Object.keys(ALL).reduce((a, r) => a + fresh(r), 0) : 0;
-  $('listenBtn').textContent = !$('listen').hidden ? 'Back to recording' : (CFG.admin ? 'Cast and recordings' : 'Listen to the cast') + (n ? ` (${n} new)` : ''); }
+function lsLabel() { const n = VIEW !== 'listen' && SEEN ? Object.keys(ALL).reduce((a, r) => a + fresh(r), 0) : 0;
+  $('listenBtn').textContent = VIEW === 'listen' ? 'Back to recording' : 'Listen to the cast' + (n ? ` (${n} new)` : '');
+  $('castBtn').textContent = VIEW === 'cast' ? 'Back to recording' : 'Cast and links'; $('castBtn').hidden = !CFG.admin; }
 const best = l => { const rs = Object.keys(ALL).filter(r => ALL[r].kept[l.id]), sg = (CFG.project.suggest || {})[l.character]; return rs.includes(sg) ? sg : rs[0]; };      // whose take plays for a line
 function mark(id) { nowId = id; document.querySelectorAll('#lsPage .ll').forEach(d => { d.classList.toggle('on', d.dataset.id === id); if (id && d.dataset.id === id) d.scrollIntoView({ block: 'nearest' }); }); }
 function stopSeq() { seq++; player.pause(); mark(''); }
@@ -201,13 +202,14 @@ async function hear(l, rec, take, then) {
   player.addEventListener('ended', () => { if (seq !== my) return; if (then) then(); else mark(''); }, { once: true });
 }
 function playFrom(list, i) { for (; i < list.length; i++) { const l = list[i], r = best(l); if (r) return hear(l, r, ALL[r].kept[l.id], () => playFrom(list, i + 1)); } mark(''); }
-async function loadAll() { try { $('lsMsg').textContent = ''; ALL = await api('everyone'); if (CFG.admin && CFG.mode === 'cloud') LINKED = (await api('people')).people; renderListen(); pmem('seen', new Date().toISOString()); } catch (e) { if (e.message !== 'access code needed') $('lsMsg').textContent = 'Problem: ' + e.message; } }
+const linked = o => { LINKED = o.people; HASHES = o.hashes || {}; };
+async function loadAll() { const msg = $(VIEW === 'cast' ? 'pplMsg' : 'lsMsg'); try { msg.textContent = ''; ALL = await api('everyone'); if (CFG.admin && CFG.mode === 'cloud') linked(await api('people')); renderListen(); if (VIEW === 'listen') pmem('seen', new Date().toISOString()); } catch (e) { if (e.message !== 'access code needed') msg.textContent = 'Problem: ' + e.message; } }
 async function owner(op) { const s = sel; sel = null; stopSeq(); try { await api(op, { recorder: s.rec, id: s.id, take: s.take }, { body: '' }); } catch (e) { $('lsMsg').textContent = 'Problem: ' + e.message; } await loadAll(); }
 function renderListen() {
   const people = Object.keys(ALL), voiced = LINES.filter(best).length, out = [], btn = (cls, label, fn) => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; }; let sec = null;
   const news = SEEN ? people.filter(fresh).map(r => `${nice(r)} ${fresh(r)}`) : [];
   $('lsSum').textContent = `${voiced} of ${LINES.length} lines have a recording` + (voiced < LINES.length ? `, ${LINES.length - voiced} still to record.` : '. The script is complete.') + (news.length ? ` New takes since you last looked: ${news.join(', ')}.` : '');
-  $('lsOwner').hidden = !CFG.admin; $('ppl').hidden = !CFG.admin; if (CFG.admin) renderPeople();
+  $('lsOwner').hidden = !CFG.admin; if (CFG.admin) renderPeople();
   $('lsWho').replaceChildren(...people.map(r => el('span', '', `${nice(r)}: ${Object.keys(ALL[r].kept).length} lines`))); $('lsAll').disabled = !voiced;
   for (const l of LINES.filter(l => !$('lsOnly').checked || best(l))) {
     if ((l.section || '') !== sec) { sec = l.section || ''; const h = el('div', 'lsec'), part = LINES.filter(x => (x.section || '') === sec);
@@ -225,12 +227,15 @@ function renderListen() {
   }
   $('lsPage').replaceChildren(...out); mark(nowId);
 }
-$('listenBtn').onclick = () => { if (!PROJECT || recording || toning) return; const on = $('listen').hidden; stopSeq(); sel = null;
-  $('listen').hidden = !on; document.body.classList.toggle('listening', on); if (!on) SEEN = pmem('seen') || ''; lsLabel(); $('pplLink').hidden = true;
-  if (on) loadAll(); else if (step > 4) refresh().catch(fail); };
+function openView(v) { if (!PROJECT || recording || toning) return; stopSeq(); sel = null; if (VIEW === 'listen') SEEN = pmem('seen') || ''; VIEW = VIEW === v ? '' : v;
+  $('listen').hidden = !VIEW; document.body.classList.toggle('listening', !!VIEW); document.body.classList.toggle('casting', VIEW === 'cast'); lsLabel();
+  if (VIEW) loadAll(); else if (step > 4) refresh().catch(fail); }
+$('listenBtn').onclick = () => openView('listen'); $('castBtn').onclick = () => openView('cast');
 
-// ---- the owner's panel inside that view: who the cast are, who plays whom, and each person's link.
-// A link's code is made here in the browser; the server is only sent its SHA-256, so the link can be shown just once.
+// ---- the owner's "Cast and links" view: who the cast are, each person's link, and who plays whom.
+// A link's code is made here in the browser and the server is only sent its SHA-256. This browser remembers the codes it
+// made (per project), so their links stay on show here; a link made anywhere else cannot be shown, only replaced.
+const links = () => { try { return JSON.parse(pmem('links')) || {}; } catch (e) { return {}; } }, keepLink = (name, v) => { const o = links(); if (v) o[name] = v; else delete o[name]; pmem('links', JSON.stringify(o)); };
 const twice = (b, fn) => { const t = b.textContent; b.onclick = () => { if (b.dataset.sure) return fn(); b.dataset.sure = 1; b.textContent = 'Really?'; setTimeout(() => { delete b.dataset.sure; b.textContent = t; }, 3000); }; return b; };
 const pplFail = e => { if (e.message !== 'access code needed') $('pplMsg').textContent = 'Problem: ' + e.message; };
 async function saveProject(change) {
@@ -240,26 +245,28 @@ async function saveProject(change) {
 async function makeLink(name) {
   let code = ''; while (code.length < 14) for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 248 && code.length < 14) code += 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31];
   const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code)))].map(b => b.toString(16).padStart(2, '0')).join('');
-  LINKED = (await api('addcode', {}, { body: JSON.stringify({ name, hash }) })).people;
+  linked(await api('addcode', {}, { body: JSON.stringify({ name, hash }) })); keepLink(name, { code, hash });
   if (!(CFG.project.cast || []).includes(name)) await saveProject(pj => pj.cast.push(name)); else renderPeople();
-  $('pplFor').textContent = `${nice(name)}’s personal link. Send it to them privately:`; $('pplUrl').value = `${location.origin}/?project=${PROJECT}#code=${code}`; $('pplLink').hidden = false; $('pplUrl').scrollIntoView({ block: 'nearest' });
 }
 function renderPeople() {
-  const names = [...new Set([...CFG.cast, ...LINKED, ...Object.keys(ALL)])], sg = CFG.project.suggest || {}, cloud = CFG.mode === 'cloud', btn = (label, fn, cls = 'small') => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
+  const names = [...new Set([...CFG.cast, ...LINKED, ...Object.keys(ALL)])], sg = CFG.project.suggest || {}, cloud = CFG.mode === 'cloud', known = links(), btn = (label, fn, cls = 'small') => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
   $('pplList').replaceChildren(...names.map(n => {
     const d = el('div', 'pp'), mine = LINES.filter(l => sg[l.character] === n), kept = (ALL[n] || {}).kept || {}, last = Object.values((ALL[n] || {}).takes || {}).flat().reduce((m, t) => t.time > m ? t.time : m, '');
-    d.append(el('strong', '', nice(n)), el('span', '', (mine.length ? `${mine.filter(l => kept[l.id]).length} of ${mine.length} of their lines recorded` : `${Object.keys(kept).length} lines recorded`) + (last ? ', last take ' + new Date(last).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '') + (cloud ? LINKED.includes(n) ? '. Has a link.' : '. No link yet.' : '')));
-    if (cloud) d.append(btn(LINKED.includes(n) ? 'Make a new link' : 'Make a link', () => makeLink(n).catch(pplFail)));
-    if (cloud && LINKED.includes(n)) d.append(twice(btn('Cancel their link', null, 'small danger'), async () => { try { LINKED = (await api('removecode', {}, { body: JSON.stringify({ name: n }) })).people; $('pplLink').hidden = true; renderPeople(); } catch (e) { pplFail(e); } }));
+    d.append(el('strong', '', nice(n)), el('span', '', (mine.length ? `${mine.filter(l => kept[l.id]).length} of ${mine.length} of their lines recorded` : `${Object.keys(kept).length} lines recorded`) + (last ? ', last take ' + new Date(last).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '') + (cloud && !LINKED.includes(n) ? '. No link yet.' : '.')));
+    const k = known[n], has = LINKED.includes(n), shown = has && k && k.hash === HASHES[n];
+    if (shown) { const row = el('div', 'lk'), i = el('input'), c = btn('Copy link', () => copy(i, c), 'go small'); i.readOnly = true; i.value = `${location.origin}/?project=${PROJECT}#code=${k.code}`; i.setAttribute('aria-label', nice(n) + '’s personal link'); row.append(i, c); d.append(row); }
+    else if (cloud && has) d.append(el('p', '', 'Their link was made somewhere else, so it cannot be shown here. Make a new link to have it here; the one they have then stops working.'));
+    if (cloud && has) d.append(twice(btn('Make a new link', null), () => makeLink(n).catch(pplFail))); else if (cloud) d.append(btn('Make a link', () => makeLink(n).catch(pplFail)));
+    if (cloud && has) d.append(twice(btn('Cancel their link', null, 'small danger'), async () => { try { linked(await api('removecode', {}, { body: JSON.stringify({ name: n }) })); keepLink(n); renderPeople(); } catch (e) { pplFail(e); } }));
     return d; }), ...(cloud ? [] : [el('p', '', 'Personal links are for the online version. On this computer, each person picks their name under “Recording as”.')]));
+  $('pplHow').textContent = cloud ? 'Everyone in the cast, each with their personal link. Send each link privately to that person only. A link stays on show in this browser, where it was made.' : 'Everyone in the cast and who plays which character.';
   $('pplChars').replaceChildren(...[...new Set(LINES.map(l => l.character))].map(c => {
     const lab = el('label', 'pc'), s = el('select'); s.append(new Option('Nobody yet', ''), ...names.map(n => new Option(nice(n), n))); s.value = names.includes(sg[c]) ? sg[c] : '';
     s.onchange = () => saveProject(pj => { if (s.value) { pj.suggest[c] = s.value; if (!pj.cast.includes(s.value)) pj.cast.push(s.value); } else delete pj.suggest[c]; }).catch(pplFail);
     lab.append(el('span', '', `${c} (${LINES.filter(l => l.character === c).length} lines)`), s); return lab; }));
 }
 $('pplAdd').onclick = () => { const n = slug($('pplName').value); if (!n) return; $('pplName').value = ''; if (CFG.cast.includes(n)) return renderPeople(); saveProject(pj => pj.cast.push(n)).catch(pplFail); };
-const copy = async (text, b) => { try { await navigator.clipboard.writeText(text); const t = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = t; }, 1500); } catch (e) { $('pplUrl').select(); $('pplMsg').textContent = 'Could not copy by itself: the link is selected, press Ctrl+C.'; } };
-$('pplCopy').onclick = () => copy($('pplUrl').value, $('pplCopy'));
+const copy = async (input, b) => { try { await navigator.clipboard.writeText(input.value); const t = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = t; }, 1500); } catch (e) { input.select(); $('pplMsg').textContent = 'Could not copy by itself: the link is selected, press Ctrl+C.'; } };
 $('lsAll').onclick = () => playFrom(LINES, 0); $('lsStop').onclick = stopSeq; $('lsFresh').onclick = loadAll; $('lsOnly').onchange = renderListen;
 
 // ---- arranging the screen (wide screens only). The list of lines, the script page and the recording tools are three

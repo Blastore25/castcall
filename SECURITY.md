@@ -37,8 +37,11 @@ network cannot reach it. There are no codes: whoever can use the computer can us
 - **The owner link is the admin code in a link.** Whoever has it can do everything in the recorder. `tools/codes.mjs
   owner` prints it for you alone; open it on your own devices and send it to nobody. A browser that opened it
   remembers it until you clear that site's data.
-- **A link made in the page is shown once.** The code is made in your browser and only its fingerprint is sent, so
-  nobody, including you, can look it up later; make a new one if it is lost. CastCall sends no email and stores no addresses.
+- **A link made in the page stays in the browser that made it.** The code is made in your browser and only its
+  fingerprint is sent, so the store never holds a usable link. That browser remembers the code (in its site data, next
+  to your owner code) and keeps the link on show under "Cast and links". Any other device can only replace the link,
+  not show it. Clearing the site's data removes the links from view; make new ones if needed. CastCall sends no email
+  and stores no addresses.
 - **A notification webhook address is a secret.** Anyone who has it can post in that channel. It lives in `.env` and
   in your Vercel project's settings. The messages contain a person's name and the project's name, nothing else.
 - **Anyone with a valid code can read the script and hear every chosen take of the project.** Give codes only to

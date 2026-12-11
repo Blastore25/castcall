@@ -175,8 +175,9 @@ Then:
    chosen takes but can only record, choose and delete under their own name.
 4. Tell the user to run `node tools/codes.mjs` themselves to see each person's link, and to send each link privately.
    Also tell them to run `node tools/codes.mjs owner` for their own owner link, and never to share that one. With it
-   they can do steps 3 and 4 in the page instead ("Cast and recordings", then "Cast and links"): add a person, choose
-   who plays which character, make a link and copy it. Neither command is for you to run:
+   they can do steps 3 and 4 in the page instead ("Cast and links"): add a person, choose who plays which character,
+   make each person's link and copy it. The page keeps showing the links it made, in that browser only; a link made
+   with `codes.mjs` shows there as "made somewhere else". Neither command is for you to run:
    their output is a key.
 5. Check it. Without a code the recorder must refuse:
    `curl -s -o /dev/null -w '%{http_code}' 'https://<the address>/api/index?op=projects'` must print `401` (the page

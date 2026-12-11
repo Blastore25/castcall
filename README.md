@@ -55,9 +55,9 @@ your game  ◄── processed/final/<line id>.wav ◄── tools/process.mjs (
 - **Hear it as it comes in.** "Listen to the cast" on the same page shows the whole script in order, with a play
   button on every recorded line. With your owner link you see every take and can choose or delete any of them, and
   the page tells you which takes are new since you last looked.
-- **Run the cast from the page.** With the owner link you can add a person, choose who plays which character, and
-  make each person's link, ready to copy. Each link is tied to one name, so you always
-  know who recorded what.
+- **Run the cast from the page.** With the owner link, "Cast and links" lists everyone in the cast with their
+  personal link next to them, ready to copy. Add a person, make or cancel a link, and choose who plays which
+  character there. Each link is tied to one name, so you always know who recorded what.
 - **Get told when someone records** (optional). Give CastCall the webhook address of your own Discord or Slack
   channel and it posts there when a person starts recording and when they have recorded all their lines.
 - **Get the audio.** `node tools/sync.mjs my-game` says who recorded what since last time, downloads it and

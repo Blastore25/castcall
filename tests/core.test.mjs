@@ -68,6 +68,7 @@ test('online: personal codes, admin code, uploads', async () => {
   assert.equal((await call('addcode', {}, { body: JSON.stringify({ name: 'Ana', hash: 'anas-code' }), headers: adm })).status, 400, 'hashes only');
   assert.equal((await call('addcode', {}, { body: JSON.stringify({ name: 'An a', hash: hash('x') }), headers: adm })).status, 400, 'plain names only');
   await code('Ana', 'old-code'); await code('Ana', 'anas-code'); assert.deepEqual((await code('Ben', 'bens-code')).body.people, ['Ana', 'Ben']);
+  assert.deepEqual((await call('people', {}, { headers: adm })).body.hashes, { Ana: hash('anas-code'), Ben: hash('bens-code') }, 'the owner\'s page can tell which link is the current one');
   assert.equal((await call('projects', {}, { headers: { 'x-code': 'old-code' } })).status, 401, 'a new code replaces the old one');
   assert.equal((await call('people', {}, { headers: ana })).status, 400, 'only the admin sees who has a link');
   assert.ok(![...store.files.values()].some(v => String(v).includes('anas-code')), 'the store never holds a code itself');
