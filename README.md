@@ -73,8 +73,8 @@ online: tools/push.mjs sends the script up, tools/codes.mjs or the page makes th
 - **Get the audio.** `node tools/sync.mjs my-game` says who recorded what since last time, downloads it and
   processes it in one go. Your agent can run it whenever you ask "anything new?".
 - **Then process.** `node tools/process.mjs` removes each person's room noise using the few seconds of silence
-  they recorded, trims every take to the speech, and brings all lines to the same loudness. `--radio medium` (or `light`, `heavy`) adds a
-  two-way-radio version. You get `processed/final/<line id>.wav` plus a `manifest.csv`.
+  they recorded, trims every take to the speech, and brings all lines to the same loudness. `--breaths` turns down the breathing between
+  words, and `--radio medium` (or `light`, `heavy`) adds a two-way-radio version. You get `processed/final/<line id>.wav` plus a `manifest.csv`.
 
 ### For the person recording
 

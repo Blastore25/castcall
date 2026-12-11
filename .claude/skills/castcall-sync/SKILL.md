@@ -56,7 +56,9 @@ To be told when someone records without asking, see "A message when someone reco
   recorder (a few seconds of silence in the room they record in), then run it again.
 - `projects/my-game/wording-changes.md` is the report of changed wording.
 - Options: `--lufs -18` for a different loudness, `--denoise off|6|12|20`, `--recorder Maria` for one person,
-  `--radio light|medium|heavy` to also write `<id>_radio.wav` with a two-way-radio sound, `--no-convert` to send
+  `--breaths` to turn down breaths and other quiet sound between the words by 26 dB and cut a breath before the first
+  word (good for narration and for lines that get a voice change, which otherwise copies the breathing; leave it off
+  when the breathing is part of the performance), `--radio light|medium|heavy` to also write `<id>_radio.wav` with a two-way-radio sound, `--no-convert` to send
   nothing to ElevenLabs when a voice change is set up (`castcall-voice-change` skill). `--recorder` does not rebuild `final/`.
 - **Put the files into the game** the way the game expects: copy or convert them into its audio folder under the
   names its code looks up, and import them in the engine if it has an import step (Godot and Unity import on the

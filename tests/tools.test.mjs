@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { parseTable, toLines } from '../tools/import.mjs';
 import { words } from '../tools/transcribe.mjs';
 import { validateLines } from '../lib/core.mjs';
-import { measure } from '../lib/audio.mjs';
+import { measure, ffmpeg, WORK } from '../lib/audio.mjs';
+import { breaths } from '../tools/process.mjs';
 import { start } from '../server.mjs';
 import { wav, tmpProjects, PROJECT } from './helpers.mjs';
 
@@ -153,4 +154,15 @@ test('the local server serves the page, with safety headers, and nothing else fr
     for (const f of ['/../server.mjs', '/%2e%2e/package.json', '/.env', '/projects/game/lines.json']) assert.equal((await fetch(url + f)).status, 404, f);
     assert.equal((await (await fetch(url + '/api/index?op=projects')).json()).mode, 'local');
   } finally { server.close(); }
+});
+
+test('--breaths turns down the quiet sound between words and leaves the words alone', { skip: !hasFfmpeg && 'ffmpeg is not installed' }, () => {
+  // a "breath" (soft noise), a pause, a word, a breath, a word. ffmpeg's sine is quiet by itself, hence the volume of 4 (about -9 dB)
+  const tmp = mkdtempSync(tmpdir() + '/castcall-breath-'), part = (d, amp, noise) => `${noise ? 'anoisesrc=color=pink:amplitude=' + amp + ':seed=3' : 'sine=frequency=220'}:sample_rate=48000:duration=${d}${noise ? '' : ',volume=' + amp}`;
+  ffmpeg(['-f', 'lavfi', '-i', part(0.3, 0.02, 1), '-f', 'lavfi', '-i', part(0.2, 0.0005, 1), '-f', 'lavfi', '-i', part(1, 4), '-f', 'lavfi', '-i', part(0.4, 0.02, 1), '-f', 'lavfi', '-i', part(1, 4), '-filter_complex', 'concat=n=5:v=0:a=1', ...WORK, tmp + '/in.wav']);
+  breaths(tmp + '/in.wav', tmp + '/out.wav', tmp);
+  const rms = (file, from, to) => { const b = readFileSync(file), at = b.indexOf('data') + 8; let q = 0, n = 0; for (let i = Math.round(from * 48000); i < to * 48000; i++, n++) q += b.readFloatLE(at + i * 4) ** 2; return 10 * Math.log10(q / n); };
+  const drop = (from, to) => rms(tmp + '/in.wav', from, to) - rms(tmp + '/out.wav', from, to);
+  assert.ok(drop(0.05, 0.25) > 24, 'the breath before the first word is turned down'); assert.ok(drop(1.6, 1.8) > 24, 'the breath between the words is turned down');
+  assert.ok(Math.abs(drop(0.6, 1.4)) < 0.1 && Math.abs(drop(2.0, 2.8)) < 0.1, 'the words keep their level'); assert.equal(statSync(tmp + '/in.wav').size, statSync(tmp + '/out.wav').size, 'the length is unchanged');
 });

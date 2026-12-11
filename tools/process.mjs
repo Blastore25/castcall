@@ -2,9 +2,10 @@
 // Turns the chosen takes of a project into files ready for the game. Needs ffmpeg. It uses no online service, unless
 // project.json asks for a voice change (see step 5).
 //   node tools/process.mjs my-game
-//   node tools/process.mjs my-game --recorder Maria --radio medium --lufs -18 --denoise 6
+//   node tools/process.mjs my-game --recorder Maria --radio medium --lufs -18 --denoise 6 --breaths
 // For every line a person recorded, the take they chose is:
 //   1. cleaned of room noise, using that person's room tone (skipped if they recorded none, or with --denoise off)
+//      with --breaths, breaths and other quiet sound between the words are turned down by 26 dB, and a breath before the first word is cut off
 //   2. trimmed to the speech (20 ms kept before the first sound, 100 ms after the last)
 //   3. brought to one loudness (-16 LUFS unless --lufs says otherwise), peaks under -1 dB
 //   4. with --radio light|medium|heavy, also saved as <ID>_radio.wav with a two-way-radio sound
@@ -17,7 +18,7 @@
 // per line plus manifest.csv (its "recorded" column is in this computer's time zone; a take's file name carries the
 // local time of the person who recorded it). When several people recorded a line, final/ takes the one from the person the
 // character is suggested for in project.json, otherwise the most recent. The takes themselves are never changed.
-import { mkdirSync, mkdtempSync, rmSync, existsSync, readdirSync, statSync, copyFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, existsSync, readdirSync, statSync, copyFileSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { SAFE, TAKE } from '../lib/core.mjs';
@@ -30,9 +31,25 @@ const RADIO = {      // band (Hz), presence boost (dB), overdrive (dB), crunch (
   medium: { hp: 330, lp: 3300, eq: 5, drive: 7, crunch: 11000, hiss: 0.012 },
   heavy: { hp: 420, lp: 2700, eq: 6, drive: 11, crunch: 8000, hiss: 0.025 },
 };
+/** Turns down what is not speech: any stretch of 60 ms or more that is 28 dB quieter than the take's loudest moment (a breath, a pause,
+ *  a lip sound), and everything before the first solid 100 ms of speech. Words are not touched. src and dst are the tools' work files. */
+export function breaths(src, dst, tmp) {
+  const b = readFileSync(src), at = b.indexOf('data') + 8, n = (b.length - at) >> 2, K = 480, F = Math.floor(n / K), x = new Float32Array(n), db = new Float32Array(F);
+  for (let i = 0; i < n; i++) x[i] = b.readFloatLE(at + i * 4);
+  for (let j = 0; j < F; j++) { let q = 0; for (let i = j * K; i < (j + 1) * K; i++) q += x[i] * x[i]; db[j] = 10 * Math.log10(Math.max(q / K, 1e-12)); }      // 10 ms steps
+  const top = F ? Math.max(...db) : -120; if (top < -60) return copyFileSync(src, dst);      // nothing but silence
+  const quiet = new Uint8Array(F); let first = 0; while (first < F - 10 && !db.subarray(first, first + 10).every(v => v > top - 19)) first++;
+  for (let j = 0; j < F;) { if (db[j] > top - 28) { j++; continue; } let e = j; while (e < F && db[e] <= top - 28) e++; if (e - j >= 6) quiet.fill(1, j, e); j = e; }
+  if (first < F - 10) quiet.fill(1, 0, Math.max(0, first - 3));
+  // the gain, smoothed over 15 ms so the change never clicks
+  const low = 10 ** (-26 / 20), g = i => quiet[Math.min(F - 1, Math.floor(i / K))] ? low : 1, S = 360, out = Buffer.alloc(n * 4); let sum = 0;
+  for (let i = -S; i < S; i++) sum += g(Math.max(0, i));
+  for (let i = 0; i < n; i++) { out.writeFloatLE(x[i] * sum / (2 * S), i * 4); sum += g(Math.min(n - 1, i + S)) - g(Math.max(0, i - S)); }
+  writeFileSync(tmp + '/breaths.raw', out); ffmpeg(['-f', 'f32le', '-ar', '48000', '-ac', '1', '-i', tmp + '/breaths.raw', ...WORK, dst]);
+}
 /** One take to a clean, trimmed, levelled file. tone is the room tone file or null; denoise is dB of noise to remove (0 = none). */
-export function processTake(take, tone, dst, { lufs = -16, denoise = 12, tmp }) {
-  const a = `${tmp}/clean.wav`, b = `${tmp}/trim.wav`;
+export function processTake(take, tone, dst, { lufs = -16, denoise = 12, soften = false, tmp }) {
+  let a = `${tmp}/clean.wav`; const b = `${tmp}/trim.wav`;
   if (tone && denoise > 0) {
     // room tone + take in one stream: the noise filter samples the noise during the room tone, which is then cut off
     // again (the filter delays the sound by 25 ms, so the cut is 25 ms after the join)
@@ -41,6 +58,7 @@ export function processTake(take, tone, dst, { lufs = -16, denoise = 12, tmp }) 
       `[0]aformat=sample_rates=48000:channel_layouts=mono[t];[1]aformat=sample_rates=48000:channel_layouts=mono[v];[t][v]concat=n=2:v=0:a=1,highpass=f=70:poles=2,` +
       `asendcmd=c='0.1 afftdn sn start; ${(d - 0.2).toFixed(3)} afftdn sn stop',afftdn=nr=${denoise}:nf=-40:gs=3,atrim=start=${(d + 0.025).toFixed(3)},asetpts=PTS-STARTPTS`, ...WORK, a]);
   } else ffmpeg(['-i', take, '-af', 'highpass=f=70:poles=2', ...WORK, a]);
+  if (soften) { breaths(a, `${tmp}/soft.wav`, tmp); a = `${tmp}/soft.wav`; }
   // trim to the speech. "Silence" is anything 50 dB under the take's peak (55 dB at the end, where words fade out). In a
   // room too noisy for that, it is anything up to 14 dB over the quietest moment instead, but never within 30 dB of the peak.
   const { peak, quiet } = floor(a), under = (db, over) => Math.min(peak - 30, Math.max(peak - db, quiet + over)).toFixed(1);
@@ -60,7 +78,7 @@ export function radio(src, dst, strength, { lufs = -16, seed = 1, tmp }) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const p = projectArg(), args = process.argv.slice(3), opt = (n, d) => { const i = args.indexOf('--' + n); return i < 0 ? d : args[i + 1]; };
-  const only = opt('recorder', ''), lufs = Number.parseFloat(opt('lufs', '-16')), dn = opt('denoise', '12'), denoise = dn === 'off' ? 0 : Number.parseFloat(dn), strength = opt('radio', '');
+  const only = opt('recorder', ''), lufs = Number.parseFloat(opt('lufs', '-16')), dn = opt('denoise', '12'), denoise = dn === 'off' ? 0 : Number.parseFloat(dn), strength = opt('radio', ''), soften = args.includes('--breaths');
   if (!(lufs <= -6 && lufs >= -40)) stop('--lufs must be between -40 and -6');
   if (!(denoise >= 0 && denoise <= 30)) stop('--denoise must be "off" or a number of dB from 1 to 30');
   if (strength && !RADIO[strength]) stop('--radio must be light, medium or heavy');
@@ -79,7 +97,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         if (!SAFE.test(id) || !TAKE.test(take) || !existsSync(rdir + 'takes/' + take)) continue;
         const t = (ix.takes[id] || []).find(x => x.take === take) || {};
         try {
-          const m = processTake(rdir + 'takes/' + take, tone, out + id + '.wav', { lufs, denoise, tmp });
+          const m = processTake(rdir + 'takes/' + take, tone, out + id + '.wav', { lufs, denoise, soften, tmp });
           if (strength) radio(out + id + '.wav', out + id + '_radio.wav', strength, { lufs, seed: seed(id), tmp });
           done.push({ id, recorder: rec, take, time: t.time || '', text: t.text || '', ...m });
           console.log(`${rec.padEnd(12)} ${id.padEnd(30)} ${tone && denoise ? 'denoised' : 'as recorded'}  ${m.lufs === null ? 'too short to measure' : m.lufs.toFixed(1) + ' LUFS'}`);
