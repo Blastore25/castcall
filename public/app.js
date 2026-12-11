@@ -405,6 +405,8 @@ function wav(f32, rate) {      // 16-bit mono WAV
 }
 // a working microphone never gives 30 ms of exact zeros: such a stretch inside a take means the browser lost the signal for a moment
 const gaps = (x, rate) => { let a = 0, b = x.length - 1; while (a < x.length && x[a] === 0) a++; while (b > a && x[b] === 0) b--; let n = 0, run = 0; for (let i = a; i <= b; i++) { if (x[i] === 0) run++; else { if (run >= rate * 0.03) n++; run = 0; } } return a >= x.length ? -1 : n; };
+// clipped before the browser: the loudest value is reached again and again in flat runs, below full scale because the computer turned it down afterwards
+const flat = x => { let p = 0; for (const v of x) { const a = v < 0 ? -v : v; if (a > p) p = a; } if (p >= 0.99 || p < 0.02) return 0; const lim = p * 0.9995; let runs = 0, r = 0; for (const v of x) { if (v >= lim || v <= -lim) r++; else { if (r >= 3) runs++; r = 0; } } return runs >= 8 ? p : 0; };
 const GAPS = 'the browser lost the microphone signal while recording. Record it again. If it keeps happening, close other tabs and apps that use the microphone, or close the browser completely and open it again.';
 const gather = () => { const n = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n); let o = 0; chunks.forEach(c => { all.set(c, o); o += c.length; }); return all; };
 
@@ -430,10 +432,10 @@ async function toggle() {
     if (all.length < ctx.sampleRate * 0.3) { $('msg').textContent = 'Too short, nothing saved.'; return; }
     $('meterTxt').textContent = 'Saving…'; playing = '';
     ST = await api('save', { id: l.id, character: l.character, text: text(l), peak: db.toFixed(1), secs: secs.toFixed(1), tz: -new Date().getTimezoneOffset() }, { body: wav(all, ctx.sampleRate) });
-    const gp = gaps(all, ctx.sampleRate), got = all.length / ctx.sampleRate, off = Math.abs(got - wall) > Math.max(0.2, wall * 0.03);
-    $('meterTxt').textContent = off ? `Saved, but the take is ${got.toFixed(1)} s long for ${wall.toFixed(1)} s of recording: the browser's audio did not keep time. Reload the page and record it again.` : gp < 0 ? 'Saved, but the take is completely silent: ' + GAPS : gp ? `Saved, but the take has ${gp} gap${gp > 1 ? 's' : ''}: ` + GAPS : clipped ? 'Clipped (peak 0 dB): step back from the microphone or turn the gain down, and record it again.' : db < -24 ? `Saved, but it is quiet (peak ${db.toFixed(1)} dB): get closer or turn the gain up.` : `Saved. You spoke for ${secs.toFixed(1)} s${tg ? ' (' + verdict(secs, tg) + ')' : ''}, peak ${db.toFixed(1)} dB.`;
-    $('meterTxt').className = clipped || gp || off ? 'clip' : ''; await refresh(l.id); draw(all);
-    if ($('auto').checked && !clipped && !gp && !off) go(1);
+    const gp = gaps(all, ctx.sampleRate), got = all.length / ctx.sampleRate, off = Math.abs(got - wall) > Math.max(0.2, wall * 0.03), fl = off || gp ? 0 : flat(all);
+    $('meterTxt').textContent = off ? `Saved, but the take is ${got.toFixed(1)} s long for ${wall.toFixed(1)} s of recording: the browser's audio did not keep time. Reload the page and record it again.` : gp < 0 ? 'Saved, but the take is completely silent: ' + GAPS : gp ? `Saved, but the take has ${gp} gap${gp > 1 ? 's' : ''}: ` + GAPS : fl ? `Saved, but the sound is clipped before it reaches the browser (it is cut flat at ${(20 * Math.log10(fl)).toFixed(1)} dB). Turn down the microphone's input level in your computer's sound settings, not here, and record it again.` : clipped ? 'Clipped (peak 0 dB): step back from the microphone or turn the gain down, and record it again.' : db < -24 ? `Saved, but it is quiet (peak ${db.toFixed(1)} dB): get closer or turn the gain up.` : `Saved. You spoke for ${secs.toFixed(1)} s${tg ? ' (' + verdict(secs, tg) + ')' : ''}, peak ${db.toFixed(1)} dB.`;
+    $('meterTxt').className = clipped || gp || off || fl ? 'clip' : ''; await refresh(l.id); draw(all);
+    if ($('auto').checked && !clipped && !gp && !off && !fl) go(1);
   } catch (e) { recording = false; recLook(false); $('msg').textContent = 'Problem: ' + e.message + '. The take was not saved.'; }
 }
 function draw(x) {
