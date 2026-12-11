@@ -62,7 +62,9 @@ online: tools/push.mjs sends the script up, tools/codes.mjs or the page makes th
   the page tells you which takes are new since you last looked.
 - **Run the cast from the page.** With the owner link, "Cast and links" lists everyone in the cast with their
   personal link next to them, ready to copy. Add a person, make or cancel a link, and choose who plays which
-  character there. Each link is tied to one name, so you always know who recorded what.
+  character there. "Remove" takes a person out of the project: it cancels their link, deletes their recordings
+  from the recorder and frees their characters (copies you already pulled stay on your computer). Each link is
+  tied to one name, so you always know who recorded what.
 - **Get told when someone records** (optional). Give CastCall the webhook address of your own Discord or Slack
   channel and the online recorder posts there each time a person starts a recording session and when they have
   recorded all their lines.

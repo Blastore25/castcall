@@ -238,11 +238,17 @@ $('listenBtn').onclick = () => openView('listen'); $('castBtn').onclick = () => 
 // A link's code is made here in the browser and the server is only sent its SHA-256. This browser remembers the codes it
 // made (per project), so their links stay on show here; a link made anywhere else cannot be shown, only replaced.
 const links = () => { try { return JSON.parse(pmem('links')) || {}; } catch (e) { return {}; } }, keepLink = (name, v) => { const o = links(); if (v) o[name] = v; else delete o[name]; pmem('links', JSON.stringify(o)); };
-const twice = (b, fn) => { const t = b.textContent; b.onclick = () => { if (b.dataset.sure) return fn(); b.dataset.sure = 1; b.textContent = 'Really?'; setTimeout(() => { delete b.dataset.sure; b.textContent = t; }, 3000); }; return b; };
+const twice = (b, fn, sure = 'Really?') => { const t = b.textContent; b.onclick = () => { if (b.dataset.sure) return fn(); b.dataset.sure = 1; b.textContent = sure; setTimeout(() => { delete b.dataset.sure; b.textContent = t; }, 3000); }; return b; };
 const pplFail = e => { if (e.message !== 'access code needed') $('pplMsg').textContent = 'Problem: ' + e.message; };
 async function saveProject(change) {
   const pj = structuredClone(CFG.project); pj.cast = pj.cast || []; pj.suggest = pj.suggest || {}; change(pj); $('pplMsg').textContent = '';
   await api('put', { file: 'project.json' }, { body: JSON.stringify(pj) }); const o = await api('open'); CFG.project = o.project; CFG.cast = o.cast; fillWho(who()); charList(); renderPeople();
+}
+// takes the person out of the project: their link stops working, their recordings are deleted, and their characters are free again
+async function removePerson(n, has) {
+  if (has) { linked(await api('removecode', {}, { body: JSON.stringify({ name: n }) })); keepLink(n); }
+  if (ALL[n]) await api('purge', { recorder: n }, { body: '' });
+  await saveProject(pj => { pj.cast = pj.cast.filter(x => x !== n); for (const c in pj.suggest) if (pj.suggest[c] === n) delete pj.suggest[c]; }); await loadAll();
 }
 async function makeLink(name) {
   let code = ''; while (code.length < 14) for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 248 && code.length < 14) code += 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31];
@@ -260,6 +266,8 @@ function renderPeople() {
     else if (cloud && has) d.append(el('p', '', 'Their link was made somewhere else, so it cannot be shown here. Make a new link to have it here; the one they have then stops working.'));
     if (cloud && has) d.append(twice(btn('Make a new link', null), () => makeLink(n).catch(pplFail))); else if (cloud) d.append(btn('Make a link', () => makeLink(n).catch(pplFail)));
     if (cloud && has) d.append(twice(btn('Cancel their link', null, 'small danger'), async () => { try { linked(await api('removecode', {}, { body: JSON.stringify({ name: n }) })); keepLink(n); renderPeople(); } catch (e) { pplFail(e); } }));
+    const nt = Object.values((ALL[n] || {}).takes || {}).flat().length;
+    d.append(twice(btn('Remove ' + nice(n), null, 'small danger'), () => removePerson(n, cloud && has).catch(pplFail), nt ? `Really? Deletes their ${nt} take${nt > 1 ? 's' : ''}` : 'Really?'));
     return d; }), ...(cloud ? [] : [el('p', '', 'Personal links are for the online version. On this computer, each person picks their name under “Recording as”.')]));
   const acc = CFG.project.access || {}; $('accScript').value = acc.script || 'all'; $('accRecord').value = acc.record || 'any';
   $('pplHow').textContent = cloud ? 'Everyone in the cast, each with their personal link. Send each link privately to that person only. A link stays on show in this browser, where it was made.' : 'Everyone in the cast and who plays which character.';

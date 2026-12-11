@@ -30,7 +30,7 @@ node tools/report.mjs my-game      # lists lines the cast worded differently fro
 in the page with "Use this one". Only chosen takes are processed. When several people recorded a line, `final/` and the page both prefer the person in
 `suggest`; without one, `final/` takes the most recent and the page plays the first person who recorded it.
 
-**Deleting online does not delete here.** `pull.mjs` only adds: a take deleted in the page stays on this computer, and
+**Deleting online does not delete here.** `pull.mjs` only adds: a take deleted in the page, or a person removed under "Cast and links", stays on this computer, and
 if it was the chosen one it still lands in `final/`. To drop it here too, delete the take's file under
 `recordings/<Name>/takes/` and its entries in that person's `index.json`, after asking the user.
 

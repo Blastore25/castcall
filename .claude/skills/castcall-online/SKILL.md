@@ -56,7 +56,7 @@ read `npx vercel <command> --help` rather than guessing, and never work around a
 
 ## What the owner can do in the page
 
-With the owner link, "Cast and links" lists everyone in the cast with their personal link, and lets the owner add a person, make or cancel a link, choose who plays which character, and set what the cast can see and record (the whole script or only their scenes; any character or only their own: `access` in `project.json`, described in the `castcall-setup` skill). The owner is never limited: they can record any line under any name. What they change there wins over the files (see the rules in `AGENTS.md`).
+With the owner link, "Cast and links" lists everyone in the cast with their personal link, and lets the owner add a person, make or cancel a link, remove a person (cancels their link, deletes their recordings online and frees their characters; takes already pulled stay on the owner's computer), choose who plays which character, and set what the cast can see and record (the whole script or only their scenes; any character or only their own: `access` in `project.json`, described in the `castcall-setup` skill). The owner is never limited: they can record any line under any name. What they change there wins over the files (see the rules in `AGENTS.md`).
 
 ## A message when someone records (optional)
 
