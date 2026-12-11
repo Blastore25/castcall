@@ -109,7 +109,9 @@ None of this is needed to record or process.
 ## Your recordings, keys and codes stay yours
 
 - CastCall has no server of its own and no account. Everything runs on your computer or in your own Vercel project.
-- Online, each person has their own access code, which you can cancel on its own. A person can listen to everyone's
+- Online, each person has their own access code, which you can cancel on its own and which opens only the project
+  it was made for. You decide whether the cast sees the whole script or only their scenes, and whether they may
+  record any character or only their own. A person can listen to everyone's
   chosen takes but can only record, choose and delete under their own name; you, the owner, can do it for anyone. The store holds only a
   fingerprint of each code, and recordings are in a private store that only the code-checked recorder can read.
 - `.env`, personal codes, recordings and your own projects are ignored by git, so they cannot be committed by accident.

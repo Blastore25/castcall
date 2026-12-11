@@ -44,7 +44,10 @@ network cannot reach it. There are no codes: whoever can use the computer can us
   and stores no addresses.
 - **A notification webhook address is a secret.** Anyone who has it can post in that channel. It lives in `.env` and
   in your Vercel project's settings. The messages contain a person's name and the project's name, nothing else.
-- **Anyone with a valid code can read the script and hear every chosen take of the project.** Give codes only to
+- **A code opens one project.** It is refused for every other project on the same recorder, and the list of projects
+  shows that person only theirs. Links made before this rule existed stop working: make new ones.
+- **Anyone with a valid code can read the script and hear every chosen take of the project**, unless you limit the
+  cast to their own scenes under "Cast and links" (the server then leaves the other scenes out of what it sends). Give codes only to
   people you trust with both. A code records, chooses and deletes only under its own name, so someone who gets
   hold of another person's link can act as that person until you remove the code.
 - **A code in a link is as safe as the place you send the link.** Send links privately, one person at a time.

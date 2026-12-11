@@ -22,7 +22,7 @@ game-ready audio. There is one code base: `lib/core.mjs` serves both versions.
 - **Secrets.** Never open, print, log or commit `.env`, `.env.local` (Vercel's CLI writes a storage token there) or
   `.castcall/`. Never ask the user to paste a key or code
   into the chat: tell them which file and line to put it in. The scripts in `tools/` read secrets for you and never
-  print them. Do not run `node tools/codes.mjs` with no arguments unless the user asks to see the links: its output
+  print them. Do not run `node tools/codes.mjs my-game` (the list) unless the user asks to see the links: its output
   contains personal access codes, which are for the user to send privately.
 - **Nothing online without a yes.** Deploying, creating a Vercel project or store, and anything that spends money or
   ElevenLabs credits needs the user's explicit go-ahead first. Use the user's own accounts only.
@@ -32,7 +32,7 @@ game-ready audio. There is one code base: `lib/core.mjs` serves both versions.
   `project.json`, or clone or imitate any voice, unless the user confirms the three points at the top of
   `tools/convert-voice.mjs`. Never target a real person's voice without written permission.
 - **What the owner changes in the page wins over the files.** Online, the owner can add people and change who plays
-  whom in the page. Before you edit `cast` or `suggest` in `project.json`, or push, run `node tools/pull.mjs my-game`
+  whom, and what the cast may see and record (`access`), in the page. Before you edit `cast`, `suggest` or `access` in `project.json`, or push, run `node tools/pull.mjs my-game`
   so you start from their version. `push.mjs` refuses to undo their changes; never add `--overwrite` unless the user
   asks for this computer's version to win.
 - **Recorded takes are never edited.** All audio made from them goes under `processed/`.
@@ -92,6 +92,11 @@ A list with one object per line, in the order the lines happen in the game.
   people record the same line, theirs is the one used. Every name must be in `cast`. One person can be suggested
   for several characters. **Ask the user who the cast are (including the name for the user's own takes) and who
   plays whom; do not guess.** Until they answer, leave `suggest` empty.
+- `access`: optional, what a person with a personal link may do online. `"script": "scenes"` shows them only the
+  sections their characters speak in (script, recordings and context); the default `"all"` shows the whole script.
+  `"record": "assigned"` lets them record only the characters given to them in `suggest`; the default `"any"` lets them
+  record any character. The owner is never limited, and can change both in the page under "Cast and links". Ask the
+  user which they want; with `"scenes"` or `"assigned"`, a person with no character in `suggest` sees or records nothing.
 - `voice_change`: optional, and only after the user asked for it. See section 6.
 - `theme`: optional. `accent` is the highlighter and button colour, `background` the booth colour. Use the game's
   own colours; pick an accent that is clearly visible on the background. The script page itself stays paper-white.
@@ -170,10 +175,11 @@ Then:
 
 1. `node tools/setup.mjs url https://<the address>` writes the address into `.env` for you. Do not open `.env` to do it.
 2. `node tools/push.mjs my-game` sends the script and settings. Run it again after every change to them.
-3. `node tools/codes.mjs add Maria Tom` gives each person their own code. The name (letters, digits, `_`) is the
+3. `node tools/codes.mjs my-game add Maria Tom` gives each person their own code. The name (letters, digits, `_`) is the
    name their takes are filed under, so use the names in `cast` and `suggest`. A person can listen to everyone's
-   chosen takes but can only record, choose and delete under their own name.
-4. Tell the user to run `node tools/codes.mjs` themselves to see each person's link, and to send each link privately.
+   chosen takes but can only record, choose and delete under their own name. A code opens only the project it was
+   made for: someone in two of the user's games gets one link per game.
+4. Tell the user to run `node tools/codes.mjs my-game` themselves to see each person's link, and to send each link privately.
    Also tell them to run `node tools/codes.mjs owner` for their own owner link, and never to share that one. With it
    they can do steps 3 and 4 in the page instead ("Cast and links"): add a person, choose who plays which character,
    make each person's link and copy it. The page keeps showing the links it made, in that browser only; a link made
@@ -190,7 +196,7 @@ Then:
 `"framework": null` in `vercel.json`: without it Vercel takes `server.mjs` (the local recorder) for the app and every
 request fails with `FUNCTION_INVOCATION_FAILED`. These commands were last run end to end with Vercel CLI 68.9.
 
-`node tools/codes.mjs remove Tom` shuts one person out. If a command above fails because Vercel's CLI has changed,
+`node tools/codes.mjs my-game remove Tom` shuts one person out. If a command above fails because Vercel's CLI has changed,
 read `npx vercel <command> --help` rather than guessing, and never work around a failure by making the store public.
 
 ## 5. After recording: audio for the game
@@ -321,7 +327,7 @@ What to know afterwards:
 |---|---|
 | "No project yet" on the page | There is no `projects/<slug>/lines.json`, or it is not valid: run `node tools/check.mjs <slug>`. |
 | The microphone button does nothing or errors | The page is not on `localhost` or `https`, or the browser blocked the microphone: allow it in the address bar. |
-| "access code needed" online | The link's code was removed or mistyped: `node tools/codes.mjs add NAME` makes a new one. |
+| "access code needed" online | The link's code was removed or mistyped, or it is a link for another project: `node tools/codes.mjs my-game add NAME` makes a new one. |
 | `push.mjs` answers 401 | `ADMIN_CODE` in `.env` differs from the Vercel project's: run `node tools/setup.mjs vercel-env`, then deploy again. |
 | `push.mjs` answers 500 | The Blob store is not connected to the Vercel project, or the account is over its storage limit. |
 | A take is refused as "too large" online | Takes are limited to 40 seconds online. Split the line, or record it locally. |

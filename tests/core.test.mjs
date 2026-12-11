@@ -63,14 +63,14 @@ test('online: personal codes, admin code, uploads', async () => {
   assert.equal((await call('put', { project: 'game', file: 'lines.json' }, { body: JSON.stringify([{ id: 'a b' }]), headers: adm })).status, 400, 'invalid script refused');
   assert.equal((await call('put', { project: 'game', file: 'index.html' }, { body: '{}', headers: adm })).status, 400, 'only the two project files');
   for (const [file, o] of [['lines.json', LINES], ['project.json', PROJECT]]) assert.equal((await call('put', { project: 'game', file }, { body: JSON.stringify(o), headers: adm })).status, 200);
-  const code = (name, c) => call('addcode', {}, { body: JSON.stringify({ name, hash: hash(c) }), headers: adm });
-  assert.equal((await call('addcode', {}, { body: JSON.stringify({ name: 'Ana', hash: hash('anas-code') }), headers: ana })).status, 401, 'only the admin adds codes');
-  assert.equal((await call('addcode', {}, { body: JSON.stringify({ name: 'Ana', hash: 'anas-code' }), headers: adm })).status, 400, 'hashes only');
-  assert.equal((await call('addcode', {}, { body: JSON.stringify({ name: 'An a', hash: hash('x') }), headers: adm })).status, 400, 'plain names only');
+  const code = (name, c, project = 'game') => call('addcode', { project }, { body: JSON.stringify({ name, hash: hash(c) }), headers: adm });
+  assert.equal((await call('addcode', { project: 'game' }, { body: JSON.stringify({ name: 'Ana', hash: hash('anas-code') }), headers: ana })).status, 401, 'only the admin adds codes');
+  assert.equal((await call('addcode', { project: 'game' }, { body: JSON.stringify({ name: 'Ana', hash: 'anas-code' }), headers: adm })).status, 400, 'hashes only');
+  assert.equal((await call('addcode', { project: 'game' }, { body: JSON.stringify({ name: 'An a', hash: hash('x') }), headers: adm })).status, 400, 'plain names only');
   await code('Ana', 'old-code'); await code('Ana', 'anas-code'); assert.deepEqual((await code('Ben', 'bens-code')).body.people, ['Ana', 'Ben']);
-  assert.deepEqual((await call('people', {}, { headers: adm })).body.hashes, { Ana: hash('anas-code'), Ben: hash('bens-code') }, 'the owner\'s page can tell which link is the current one');
+  assert.deepEqual((await call('people', { project: 'game' }, { headers: adm })).body.hashes, { Ana: hash('anas-code'), Ben: hash('bens-code') }, 'the owner\'s page can tell which link is the current one');
   assert.equal((await call('projects', {}, { headers: { 'x-code': 'old-code' } })).status, 401, 'a new code replaces the old one');
-  assert.equal((await call('people', {}, { headers: ana })).status, 400, 'only the admin sees who has a link');
+  assert.equal((await call('people', { project: 'game' }, { headers: ana })).status, 400, 'only the admin sees who has a link');
   assert.ok(![...store.files.values()].some(v => String(v).includes('anas-code')), 'the store never holds a code itself');
 
   const open = await call('open', { project: 'game' }, { headers: ana }); assert.equal(open.status, 200); assert.equal(open.body.admin, false); assert.equal(open.body.max_seconds, 40);
@@ -93,7 +93,35 @@ test('online: personal codes, admin code, uploads', async () => {
   assert.deepEqual(Object.keys((await call('export', { project: 'game' }, { headers: adm })).body), ['Ana']);
   assert.equal((await call('delete', { ...G, id: 'MED_0001', take }, { body: '', headers: adm })).status, 200, 'the admin can');
 
-  assert.deepEqual((await call('removecode', {}, { body: JSON.stringify({ name: 'Ana' }), headers: adm })).body.people, ['Ben']);
+  // a link opens only the project it was made for
+  for (const [file, o] of [['lines.json', LINES], ['project.json', { ...PROJECT, name: 'Other Game' }]]) await call('put', { project: 'other', file }, { body: JSON.stringify(o), headers: adm });
+  assert.deepEqual((await call('projects', {}, { headers: ana })).body.projects.map(x => x.slug), ['game'], 'the cast is shown their project only');
+  assert.equal((await call('projects', {}, { headers: adm })).body.projects.length, 2);
+  for (const op of ['open', 'everyone', 'others']) assert.equal((await call(op, { project: 'other', recorder: 'Ana' }, { headers: ana })).status, 401, op + ' in another project');
+  assert.equal((await call('save', { project: 'other', recorder: 'Ana', id: 'MED_0001' }, { body: wav(), headers: ana })).status, 401);
+  await code('Ana', 'anas-other-code', 'other'); assert.equal((await call('open', { project: 'game' }, { headers: ana })).status, 200, 'a code for another project does not replace this one');
+  assert.deepEqual((await call('people', { project: 'other' }, { headers: adm })).body.people, ['Ana']);
+
+  // the owner's two settings: the cast sees only their scenes, and records only their characters (Ana plays Captain, Act 1; the Medic is in Act 2)
+  const access = a => call('put', { project: 'game', file: 'project.json' }, { body: JSON.stringify({ ...PROJECT, access: a }), headers: adm });
+  const medic = (await call('save', { project: 'game', recorder: 'Ben', id: 'MED_0001' }, { body: wav(), headers: ben })).body.kept.MED_0001;
+  const cap = (await call('save', { ...G, id: 'CAP_0001' }, { body: wav(), headers: ana })).body.kept.CAP_0001;
+  assert.equal((await access({ script: 'scenes' })).status, 200);
+  assert.deepEqual((await call('open', { project: 'game' }, { headers: ana })).body.lines.map(l => l.id), ['CAP_0001', 'CAP_0002'], 'only the scenes of her character');
+  assert.deepEqual((await call('everyone', { project: 'game' }, { headers: ana })).body.Ben, { kept: {} }); assert.deepEqual(Object.keys((await call('others', G, { headers: ana })).body), ['CAP_0001']);
+  assert.equal((await call('audio', { project: 'game', recorder: 'Ben', what: 'take', take: medic }, { headers: ana })).status, 404, 'nor hear a take from another scene');
+  assert.equal((await call('save', { ...G, id: 'MED_0001' }, { body: wav(), headers: ana })).status, 400, 'nor record a line she cannot see');
+  assert.deepEqual((await call('open', { project: 'game' }, { headers: ben })).body.lines, [], 'someone with no character sees no scene');
+  assert.equal((await call('open', { project: 'game' }, { headers: adm })).body.lines.length, 3, 'the owner always sees everything');
+  await access({ record: 'assigned' });
+  assert.equal((await call('audio', { project: 'game', recorder: 'Ben', what: 'take', take: medic }, { headers: ana })).status, 200, 'the whole script can be heard again');
+  assert.equal((await call('save', { ...G, id: 'MED_0001' }, { body: wav(), headers: ana })).status, 403, 'but only her own character recorded');
+  assert.equal((await call('save', { ...G, id: 'CAP_0002' }, { body: wav(), headers: ana })).status, 200);
+  assert.equal((await call('save', { ...G, id: 'MED_0001' }, { body: wav(), headers: adm })).status, 200, 'the owner records any line under any name');
+  assert.equal((await access({ record: 'everything' })).status, 400); await access(undefined);
+  for (const [r, id, take] of [['Ana', 'CAP_0001', cap], ['Ben', 'MED_0001', medic]]) await call('purge', { project: 'game', recorder: r }, { body: '', headers: adm });
+
+  assert.deepEqual((await call('removecode', { project: 'game' }, { body: JSON.stringify({ name: 'Ana' }), headers: adm })).body.people, ['Ben']);
   assert.equal((await call('open', { project: 'game' }, { headers: ana })).status, 401); assert.equal((await call('open', { project: 'game' }, { headers: ben })).status, 200);
 
   store.reads.length = 0; for (let i = 0; i < 5; i++) await call('open', { project: 'game' }, { headers: ben });

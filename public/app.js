@@ -59,7 +59,9 @@ function fillWho(keep) {
 function charList() {
   const was = $('char').value, me = who(), sg = CFG.project.suggest || {}, count = new Map();
   for (const l of LINES) count.set(l.character, (count.get(l.character) || 0) + 1);
-  const chars = [...count.keys()].sort((a, b) => (sg[b] === me && !!me) - (sg[a] === me && !!me));
+  const only = !!CFG.me && (CFG.project.access || {}).record === 'assigned';      // the owner lets the cast record their own characters only
+  const chars = [...count.keys()].filter(c => !only || sg[c] === me).sort((a, b) => (sg[b] === me && !!me) - (sg[a] === me && !!me));
+  if (only) return $('char').replaceChildren(new Option(chars.length ? 'Choose…' : 'No character has been given to you yet', ''), ...chars.map(c => new Option(`${c} (${count.get(c)} lines)`, 'c:' + c))), $('char').value = was, undefined;
   $('char').replaceChildren(new Option('Choose…', ''), ...chars.map(c => new Option(`${me && sg[c] === me ? '★ ' : ''}${c} (${count.get(c)} lines)${me && sg[c] === me ? ', suggested for you' : ''}`, 'c:' + c)), new Option(`All characters (${LINES.length} lines)`, '*'));
   $('char').value = was;
 }
@@ -259,12 +261,14 @@ function renderPeople() {
     if (cloud && has) d.append(twice(btn('Make a new link', null), () => makeLink(n).catch(pplFail))); else if (cloud) d.append(btn('Make a link', () => makeLink(n).catch(pplFail)));
     if (cloud && has) d.append(twice(btn('Cancel their link', null, 'small danger'), async () => { try { linked(await api('removecode', {}, { body: JSON.stringify({ name: n }) })); keepLink(n); renderPeople(); } catch (e) { pplFail(e); } }));
     return d; }), ...(cloud ? [] : [el('p', '', 'Personal links are for the online version. On this computer, each person picks their name under “Recording as”.')]));
+  const acc = CFG.project.access || {}; $('accScript').value = acc.script || 'all'; $('accRecord').value = acc.record || 'any';
   $('pplHow').textContent = cloud ? 'Everyone in the cast, each with their personal link. Send each link privately to that person only. A link stays on show in this browser, where it was made.' : 'Everyone in the cast and who plays which character.';
   $('pplChars').replaceChildren(...[...new Set(LINES.map(l => l.character))].map(c => {
     const lab = el('label', 'pc'), s = el('select'); s.append(new Option('Nobody yet', ''), ...names.map(n => new Option(nice(n), n))); s.value = names.includes(sg[c]) ? sg[c] : '';
     s.onchange = () => saveProject(pj => { if (s.value) { pj.suggest[c] = s.value; if (!pj.cast.includes(s.value)) pj.cast.push(s.value); } else delete pj.suggest[c]; }).catch(pplFail);
     lab.append(el('span', '', `${c} (${LINES.filter(l => l.character === c).length} lines)`), s); return lab; }));
 }
+for (const [id, k] of [['accScript', 'script'], ['accRecord', 'record']]) $(id).onchange = () => saveProject(pj => { pj.access = { ...pj.access, [k]: $(id).value }; }).catch(pplFail);
 $('pplAdd').onclick = () => { const n = slug($('pplName').value); if (!n) return; $('pplName').value = ''; if (CFG.cast.includes(n)) return renderPeople(); saveProject(pj => pj.cast.push(n)).catch(pplFail); };
 const copy = async (input, b) => { try { await navigator.clipboard.writeText(input.value); const t = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = t; }, 1500); } catch (e) { input.select(); $('pplMsg').textContent = 'Could not copy by itself: the link is selected, press Ctrl+C.'; } };
 $('lsAll').onclick = () => playFrom(LINES, 0); $('lsStop').onclick = stopSeq; $('lsFresh').onclick = loadAll; $('lsOnly').onchange = renderListen;
