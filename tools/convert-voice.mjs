@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Optional: re-voices one person's processed lines in another voice, keeping their acting (ElevenLabs speech-to-speech).
 // This is the way to TRY a voice. To use one for good, put it in project.json under "voice_change" and tools/process.mjs
-// delivers that character's lines in it (see AGENTS.md, section 6). tools/voices.mjs lists the voice ids.
+// delivers that character's lines in it (see .claude/skills/castcall-voice-change/SKILL.md). tools/voices.mjs lists the voice ids.
 //   node tools/convert-voice.mjs my-game --recorder Sam --voice <voice id> --consent [--character "Captain Wei"]
 // Run tools/process.mjs first. Uses YOUR key (ELEVENLABS_API_KEY in .env; this costs credits on your account).
 // Results: projects/<project>/processed/converted/<voice id>/<ID>.wav, levelled like the other processed files.

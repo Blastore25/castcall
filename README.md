@@ -138,7 +138,9 @@ Because of that last point CastCall is "source-available" rather than "open sour
 
 ## More
 
-- [AGENTS.md](AGENTS.md): the full setup guide, written for coding agents and readable by people.
+- [AGENTS.md](AGENTS.md): the rules for coding agents and the list of procedures. Each procedure is a skill under
+  `.claude/skills/` (set up from a script, write the lines, put it online, get the recordings into the game, voice
+  change, check the words), written for agents and readable by people.
 - `npm test` runs the tests (the audio ones need ffmpeg).
 - CastCall began as the recorder for a game-jam shooter with a small remote cast and one weekend to record about
   150 lines. The example project is the opening of that script.

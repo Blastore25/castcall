@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync, mkdtempSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, statSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -124,6 +124,19 @@ test('voice change: lines of a character with a voice are converted once, land i
     r = await run('process.mjs', ['game'], env); assert.equal(r.status, 0, r.stderr + r.stdout); assert.equal(hits, 2, 'a retake is converted again');
     r = await run('voices.mjs', ['gruff'], env); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, new RegExp('Gruff Commander\\s+' + VOICE)); assert.ok(!r.stdout.includes('Soft Narrator'));
   } finally { server.close(); eleven.close(); }
+});
+
+test('agent guide: every skill is well formed, and every file and tool the guide names exists', () => {
+  const skills = readdirSync(ROOT + '.claude/skills'), guide = readFileSync(ROOT + 'AGENTS.md', 'utf8'), texts = [guide];
+  for (const n of skills) {
+    const t = readFileSync(`${ROOT}.claude/skills/${n}/SKILL.md`, 'utf8'), m = t.match(/^---\nname: (.+)\ndescription: (.+)\n---\n/); texts.push(t);
+    assert.ok(m && m[1] === n && m[2].length > 40, n + ' needs a name that matches its folder and a description');
+    assert.ok(guide.includes(`.claude/skills/${n}/SKILL.md`), 'AGENTS.md points to ' + n); assert.match(t, /read the rules in `AGENTS.md`/);
+  }
+  for (const t of texts) {
+    for (const [, f] of t.matchAll(/(?:node |`)(tools\/[a-z-]+\.mjs)/g)) assert.ok(existsSync(ROOT + f), f + ' is named in the guide but does not exist');
+    for (const [, n] of t.matchAll(/`(castcall-[a-z-]+)`/g)) assert.ok(skills.includes(n), 'no skill called ' + n);
+  }
 });
 
 test('the local server serves the page, with safety headers, and nothing else from disk', async () => {
