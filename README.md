@@ -7,7 +7,8 @@ game-ready audio file per line back.
 
 CastCall shows an actor one line at a time, set like a page of a screenplay: the scene, the lines spoken just
 before and after, the direction, and the line itself under a highlighter. They press Record, act it, and move on.
-Every take is kept, the one they choose is the one you get, and a few scripts turn the chosen takes into files your
+Every take is kept and reaches you: you hear them all, see which one each actor chose, and can choose another.
+A few scripts turn the chosen takes into files your
 game can load.
 
 **Act it once, cast any voice** (optional). Give a character an ElevenLabs voice and CastCall delivers that
