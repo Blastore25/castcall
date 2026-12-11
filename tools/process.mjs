@@ -12,7 +12,9 @@
 //   5. optional voice change: if project.json has "voice_change": {"consent": true, "voices": {"<character>": "<voice id>"}},
 //      the lines of those characters in final/ are the same performance in that ElevenLabs voice. This uses YOUR key
 //      (ELEVENLABS_API_KEY in .env) and costs credits on your account, once per chosen take: a line is only sent again
-//      when its take changes. --no-convert sends nothing and says how many lines are waiting. "consent": true confirms
+//      when its take changes. Add "noise_removal": true there to have ElevenLabs remove background noise from each take before it
+//      changes the voice: use it when the changed voice garbles words, which happens with takes that have noise in them (no room
+//      tone recorded, a noisy room). Switching it on or off converts those lines again. --no-convert sends nothing and says how many lines are waiting. "consent": true confirms
 //      the three points at the top of tools/convert-voice.mjs.
 // Results: projects/<project>/processed/<Recorder>/<ID>.wav (48 kHz mono 16-bit), and processed/final/ with one file
 // per line plus manifest.csv (its "recorded" column is in this computer's time zone; a take's file name carries the
@@ -113,17 +115,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     // optional voice change. voice-changed/ keeps each changed line with the take it was made from, so no line is paid for twice.
     const vdir = dir + 'processed/voice-changed/', vix = readJson(vdir + 'index.json', {}), wanted = picks.filter(x => x.voice);
-    const made = x => { const e = vix[x.l.id]; return !!e && e.voice === x.voice && e.recorder === x.pick.recorder && e.take === x.pick.take && e.time === x.pick.time && existsSync(vdir + x.l.id + '.wav'); };
+    const clean = (project.voice_change || {}).noise_removal === true;
+    const made = x => { const e = vix[x.l.id]; return !!e && !!e.clean === clean && e.voice === x.voice && e.recorder === x.pick.recorder && e.take === x.pick.take && e.time === x.pick.time && existsSync(vdir + x.l.id + '.wav'); };
     const waiting = wanted.filter(x => !made(x)), n = waiting.length, these = `${n} line${n > 1 ? 's' : ''}`;
     if (wanted.length && project.voice_change.consent !== true) console.log(`Voice change is switched off: project.json names voices but "consent" is not true (see tools/convert-voice.mjs). ${wanted.length} lines stay as recorded.`);
     else if (n && args.includes('--no-convert')) console.log(`${these} waiting for a voice change (${waiting.map(x => x.l.id).join(', ')}). They stay as recorded in final/ until you run this without --no-convert.`);
     else if (n && !env().ELEVENLABS_API_KEY) console.log(`${these} waiting for a voice change, but there is no ELEVENLABS_API_KEY in .env. They stay as recorded in final/.`);
     else if (n) {
-      console.log(`Changing the voice of ${these} with ElevenLabs (this uses credits on your account): ${waiting.map(x => x.l.id).join(', ')}`); mkdirSync(vdir, { recursive: true });
+      console.log(`Changing the voice of ${these} with ElevenLabs${clean ? ', with its noise removal' : ''} (this uses credits on your account): ${waiting.map(x => x.l.id).join(', ')}`); mkdirSync(vdir, { recursive: true });
       for (const x of waiting) {
-        writeFileSync(tmp + '/voice.mp3', await convert(`${dir}processed/${x.pick.recorder}/${x.l.id}.wav`, x.voice));
+        writeFileSync(tmp + '/voice.mp3', await convert(`${dir}processed/${x.pick.recorder}/${x.l.id}.wav`, x.voice, { clean }));
         ffmpeg(['-i', tmp + '/voice.mp3', ...WORK, tmp + '/voice.wav']); level(tmp + '/voice.wav', vdir + x.l.id + '.wav', lufs, tmp);
-        vix[x.l.id] = { voice: x.voice, recorder: x.pick.recorder, take: x.pick.take, time: x.pick.time };
+        vix[x.l.id] = { voice: x.voice, recorder: x.pick.recorder, take: x.pick.take, time: x.pick.time, clean };
         writeFileSync(vdir + 'index.json', JSON.stringify(vix, null, 1));      // after every line: a run that stops halfway keeps what it paid for
       }
     }

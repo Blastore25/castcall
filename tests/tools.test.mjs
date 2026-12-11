@@ -103,11 +103,11 @@ test('online round trip: push a script, hand out codes, record, pull, process', 
 });
 
 test('voice change: lines of a character with a voice are converted once, land in final/, and are converted again only after a retake', { skip: !hasFfmpeg && 'ffmpeg is not installed' }, async () => {
-  const mine = tmpProjects(), pjFile = mine + '/game/project.json', VOICE = 'VoiceAbc123456789'; let hits = 0, key = '';
+  const mine = tmpProjects(), pjFile = mine + '/game/project.json', VOICE = 'VoiceAbc123456789'; let hits = 0, key = '', sent = '';
   const eleven = createServer((q, r) => {      // a stand-in for ElevenLabs: any performance comes back as a 440 Hz tone
     key = q.headers['xi-api-key']; q.resume();
     if (q.method === 'GET' && q.url === '/voices') return r.end(JSON.stringify({ voices: [{ voice_id: VOICE, name: 'Gruff Commander', category: 'generated', labels: { accent: 'american' } }, { voice_id: 'OtherVoice12345', name: 'Soft Narrator' }] }));
-    if (q.method === 'POST' && q.url === '/speech-to-speech/' + VOICE) { hits++; return q.on('end', () => r.end(wav({ lead: 0, tone: 1, tail: 0, freq: 440, amp: 0.5 }))); }
+    if (q.method === 'POST' && q.url === '/speech-to-speech/' + VOICE) { hits++; sent = ''; q.on('data', d => { sent += d.toString('latin1'); }); return q.on('end', () => r.end(wav({ lead: 0, tone: 1, tail: 0, freq: 440, amp: 0.5 }))); }
     r.statusCode = 404; r.end('{}');
   }).listen(0, '127.0.0.1'); await new Promise(d => eleven.once('listening', d));
   const server = await start(0, mine), url = 'http://127.0.0.1:' + server.address().port;
@@ -127,7 +127,10 @@ test('voice change: lines of a character with a voice are converted once, land i
     for (const f of ['CAP_0001.wav', 'CAP_0001_radio.wav']) { const m = measure(fin + f); assert.ok(Math.abs(m.lufs + 16) < 1, `${f} is at ${m.lufs} LUFS`); }
     r = await run('process.mjs', ['game'], env); assert.equal(hits, 1, 'processing again does not pay again'); assert.equal(voiceOf().CAP_0001, VOICE);
     assert.equal((await save('Ana', 'CAP_0001', { tone: 0.6 })).status, 200);
-    r = await run('process.mjs', ['game'], env); assert.equal(r.status, 0, r.stderr + r.stdout); assert.equal(hits, 2, 'a retake is converted again');
+    r = await run('process.mjs', ['game'], env); assert.equal(r.status, 0, r.stderr + r.stdout); assert.equal(hits, 2, 'a retake is converted again'); assert.ok(!sent.includes('remove_background_noise'));
+    setVoices({ consent: true, noise_removal: true, voices: { Captain: VOICE } });
+    r = await run('process.mjs', ['game'], env); assert.equal(hits, 3, 'switching noise removal on converts the line again'); assert.match(r.stdout, /with its noise removal/); assert.match(sent, /name="remove_background_noise"\r\n\r\ntrue/);
+    r = await run('process.mjs', ['game'], env); assert.equal(hits, 3, 'and then it is kept');
     setVoices({ consent: true, voices: { Captian: VOICE } }); r = await run('check.mjs', ['game'], env); assert.equal(r.status, 1); assert.match(r.stderr, /"Captian", which has no lines/);
     r = await run('voices.mjs', ['gruff'], env); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, new RegExp('Gruff Commander\\s+' + VOICE)); assert.ok(!r.stdout.includes('Soft Narrator'));
   } finally { server.close(); eleven.close(); }

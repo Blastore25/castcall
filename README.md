@@ -107,6 +107,8 @@ several characters, when the right actor has the wrong voice, or when you record
    and listen to the files in `processed/converted/`.
 4. Happy with it? Add it to `project.json`:
    `"voice_change": { "consent": true, "voices": { "Gate Guard": "<id>" } }`
+   If the changed voice garbles words on noisy takes, add `"noise_removal": true` there: ElevenLabs then cleans
+   each take before changing the voice.
 
 From then on every `process.mjs` run, and every `sync.mjs` run that finds something new or changed, puts the changed voice in `processed/final/` for that
 character's lines, and `manifest.csv` says which lines were changed, to which voice, and from whose performance

@@ -41,6 +41,11 @@ or a character needs a voice nobody in the cast has. Explain it in one or two se
    "voice_change": { "consent": true, "voices": { "Gate Guard": "<voice id>", "Old Sailor": "<voice id>" } }
    ```
 
+   If the changed voice garbles words (it happens with takes that have noise in them: no room tone recorded, or a
+   noisy room), add `"noise_removal": true` next to `"consent"`. ElevenLabs then removes the background noise from
+   each take before it changes the voice. Switching it on or off converts those lines again, which is charged again,
+   so ask first. To hear the difference before deciding, run the try-out in step 3 with `--noise-removal`.
+
    Then run `node tools/check.mjs my-game`: it reports a wrong shape and any name in `voices` that is not a character
    of the script.
 5. **Count, ask, then run.** `node tools/process.mjs my-game --no-convert` sends nothing and prints a line such as
