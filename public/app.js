@@ -4,7 +4,7 @@
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 let CFG = {}, ST = { takes: {}, kept: {}, proposals: {} }, LINES = [], OTH = {}, PROJECT = '', view = [], cur = 0, step = 0;
-let ctx, node, gainNode, stream, analyser, chunks = [], recording = false, toning = false, toneDone = false, takePeak = 0, firstAt = -1, pos = 0, player = new Audio(), playing = '', seeking = false, stopTimer;
+let ctx, node, gainNode, srcNode, micTurn = Promise.resolve(), recAt = 0, stream, analyser, chunks = [], recording = false, toning = false, toneDone = false, takePeak = 0, firstAt = -1, pos = 0, player = new Audio(), playing = '', seeking = false, stopTimer;
 const mem = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 // the access code (and the admin code) arrive in the link as  #code=...  ; they are remembered on this device and
 // taken out of the address bar at once. The part after # is never sent to a server.
@@ -356,20 +356,27 @@ async function mics() {
   $('mic').replaceChildren(...d.map((x, i) => new Option(x.label || 'Microphone ' + (i + 1), x.deviceId)));
   if (d.some(x => x.deviceId === was)) $('mic').value = was;
 }
-async function openMic() {
+// one at a time: a second call (the menu changing while the button's call is still opening the microphone) waits for the first
+const openMic = () => (micTurn = micTurn.catch(() => {}).then(openMicNow));
+async function openMicNow() {
   if (!navigator.mediaDevices) throw new Error('this page has no access to a microphone (it needs https, or localhost)');
-  if (stream) stream.getTracks().forEach(t => t.stop());
-  const id = $('mic').value;
-  stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id ? { exact: id } : undefined, channelCount: 1, sampleRate: 48000, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  // take the previous microphone fully out first. Left connected, its capture keeps running on a stopped stream and adds blocks of silence to every take.
+  if (stream) stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); stream = null;
+  if (node) { node.port.onmessage = null; srcNode.disconnect(); gainNode.disconnect(); node.disconnect(); node = null; }
+  const want = $('mic').value || mem('mic') || '', ask = id => navigator.mediaDevices.getUserMedia({ audio: { deviceId: id ? { exact: id } : undefined, channelCount: 1, sampleRate: 48000, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  try { stream = await ask(want); } catch (e) { if (!want || !['OverconstrainedError', 'NotFoundError'].includes(e.name)) throw e; stream = await ask(''); }      // the microphone used last time is gone: use the default one
   if (!ctx) { ctx = new AudioContext({ sampleRate: 48000 });
     const src = `registerProcessor('cap', class extends AudioWorkletProcessor { process(i) { if (i[0][0]) this.port.postMessage(i[0][0].slice()); return true; } })`;
     await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([src], { type: 'application/javascript' }))); }
   if (node) node.disconnect();
-  const srcNode = ctx.createMediaStreamSource(stream); node = new AudioWorkletNode(ctx, 'cap'); analyser = ctx.createAnalyser(); analyser.fftSize = 2048;
+  srcNode = ctx.createMediaStreamSource(stream); node = new AudioWorkletNode(ctx, 'cap'); analyser = ctx.createAnalyser(); analyser.fftSize = 2048;
   gainNode = ctx.createGain(); setGain(); srcNode.connect(gainNode); gainNode.connect(node); gainNode.connect(analyser);
   node.port.onmessage = e => { if (recording || toning) { chunks.push(e.data); for (const v of e.data) { const a = Math.abs(v); if (a > takePeak) takePeak = a; if (a > 0.03 && firstAt < 0) firstAt = pos; pos++; } } };
-  await ctx.resume(); await mics(); mem('mic', $('mic').value); meter(); $('micBtn').hidden = true;
-  const got = stream.getAudioTracks()[0].getSettings(), fx = [got.echoCancellation && 'echo cancellation', got.noiseSuppression && 'noise suppression', got.autoGainControl && 'automatic gain'].filter(Boolean);
+  const track = stream.getAudioTracks()[0], real = track.getSettings().deviceId;
+  await ctx.resume(); await mics(); if (real && [...$('mic').options].some(o => o.value === real)) $('mic').value = real;      // the menu shows the microphone that is really in use
+  mem('mic', $('mic').value); meter(); $('micBtn').hidden = true;
+  track.onended = () => { stream = null; $('micBtn').hidden = false; $('meterTxt').textContent = 'The microphone was disconnected. Plug it back in and switch it on again.'; $('meterTxt').className = 'clip'; if (recording) toggle(); };
+  const got = track.getSettings(), fx = [got.echoCancellation && 'echo cancellation', got.noiseSuppression && 'noise suppression', got.autoGainControl && 'automatic gain'].filter(Boolean);
   $('meterTxt').textContent = fx.length ? `Microphone is on, but the browser is still applying ${fx.join(', ')} to it, which can make takes sound gated. Another tab or app using the microphone may be the cause: close it and switch the microphone on again.` : 'Microphone is on. Say a few words and watch the meter move.';
   $('meterTxt').className = fx.length ? 'clip' : ''; if (step === 3) setup(4);
 }
@@ -406,7 +413,7 @@ $('toneBtn').onclick = async () => {
   if (recording || toning) return; const t = $('toneTxt');
   try { if (!stream) await openMic(); await ctx.resume(); player.pause(); chunks = []; takePeak = 0; toning = true; $('toneBtn').disabled = true; t.className = 'warn';
     for (let s = 4; s > 0; s--) { t.textContent = `Stay silent… ${s}`; await new Promise(r => setTimeout(r, 1000)); }
-    const all = gather(); toning = false; if (gaps(all, ctx.sampleRate) > 0) throw new Error('the room tone has gaps: ' + GAPS); let q = 0; for (const v of all) q += v * v; const db = 10 * Math.log10(Math.max(q / Math.max(all.length, 1), 1e-12));
+    const all = gather(); toning = false; if (gaps(all, ctx.sampleRate) > 0) throw new Error('the room tone has gaps: ' + GAPS); if (Math.abs(all.length / ctx.sampleRate - 4) > 0.4) throw new Error("the browser's audio did not keep time. Reload the page and record the room tone again"); let q = 0; for (const v of all) q += v * v; const db = 10 * Math.log10(Math.max(q / Math.max(all.length, 1), 1e-12));
     t.textContent = 'Saving…'; ST = await api('tone', { db: db.toFixed(1) }, { body: wav(all, ctx.sampleRate) }); toneDone = true; showTone(); if (step === 4) setup(5); else show();
   } catch (e) { toning = false; if (step <= 4) showTone(); (step <= 4 ? $('coachErr') : t).textContent = 'Problem: ' + e.message; }
   $('toneBtn').disabled = false;
@@ -416,17 +423,17 @@ const recLook = on => { document.body.classList.toggle('recording', on); $('recT
 async function toggle() {
   const l = view[cur]; if (!l || step <= 4 || toning || !$('edit').hidden) return;
   try {
-    if (!recording) { if (!stream) await openMic(); await ctx.resume(); player.pause(); chunks = []; takePeak = 0; firstAt = -1; pos = 0; recording = true; recLook(true);
+    if (!recording) { if (!stream) await openMic(); await ctx.resume(); player.pause(); chunks = []; takePeak = 0; firstAt = -1; pos = 0; recAt = performance.now(); recording = true; recLook(true);
       stopTimer = setTimeout(() => { if (recording) toggle(); }, (CFG.max_seconds || 600) * 1000); return; }
-    clearTimeout(stopTimer); recording = false; recLook(false);
+    clearTimeout(stopTimer); recording = false; recLook(false); const wall = (performance.now() - recAt) / 1000;
     const all = gather(), db = 20 * Math.log10(Math.max(takePeak, 1e-5)), clipped = takePeak >= 0.99, secs = spoken(all, ctx.sampleRate), tg = target(l);
     if (all.length < ctx.sampleRate * 0.3) { $('msg').textContent = 'Too short, nothing saved.'; return; }
     $('meterTxt').textContent = 'Saving…'; playing = '';
     ST = await api('save', { id: l.id, character: l.character, text: text(l), peak: db.toFixed(1), secs: secs.toFixed(1), tz: -new Date().getTimezoneOffset() }, { body: wav(all, ctx.sampleRate) });
-    const gp = gaps(all, ctx.sampleRate);
-    $('meterTxt').textContent = gp < 0 ? 'Saved, but the take is completely silent: ' + GAPS : gp ? `Saved, but the take has ${gp} gap${gp > 1 ? 's' : ''}: ` + GAPS : clipped ? 'Clipped (peak 0 dB): step back from the microphone or turn the gain down, and record it again.' : db < -24 ? `Saved, but it is quiet (peak ${db.toFixed(1)} dB): get closer or turn the gain up.` : `Saved. You spoke for ${secs.toFixed(1)} s${tg ? ' (' + verdict(secs, tg) + ')' : ''}, peak ${db.toFixed(1)} dB.`;
-    $('meterTxt').className = clipped || gp ? 'clip' : ''; await refresh(l.id); draw(all);
-    if ($('auto').checked && !clipped && !gp) go(1);
+    const gp = gaps(all, ctx.sampleRate), got = all.length / ctx.sampleRate, off = Math.abs(got - wall) > Math.max(0.2, wall * 0.03);
+    $('meterTxt').textContent = off ? `Saved, but the take is ${got.toFixed(1)} s long for ${wall.toFixed(1)} s of recording: the browser's audio did not keep time. Reload the page and record it again.` : gp < 0 ? 'Saved, but the take is completely silent: ' + GAPS : gp ? `Saved, but the take has ${gp} gap${gp > 1 ? 's' : ''}: ` + GAPS : clipped ? 'Clipped (peak 0 dB): step back from the microphone or turn the gain down, and record it again.' : db < -24 ? `Saved, but it is quiet (peak ${db.toFixed(1)} dB): get closer or turn the gain up.` : `Saved. You spoke for ${secs.toFixed(1)} s${tg ? ' (' + verdict(secs, tg) + ')' : ''}, peak ${db.toFixed(1)} dB.`;
+    $('meterTxt').className = clipped || gp || off ? 'clip' : ''; await refresh(l.id); draw(all);
+    if ($('auto').checked && !clipped && !gp && !off) go(1);
   } catch (e) { recording = false; recLook(false); $('msg').textContent = 'Problem: ' + e.message + '. The take was not saved.'; }
 }
 function draw(x) {
