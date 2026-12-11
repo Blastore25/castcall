@@ -122,6 +122,7 @@ test('voice change: lines of a character with a voice are converted once, land i
     r = await run('process.mjs', ['game'], env); assert.equal(hits, 1, 'processing again does not pay again'); assert.equal(voiceOf().CAP_0001, VOICE);
     assert.equal((await save('Ana', 'CAP_0001', { tone: 0.6 })).status, 200);
     r = await run('process.mjs', ['game'], env); assert.equal(r.status, 0, r.stderr + r.stdout); assert.equal(hits, 2, 'a retake is converted again');
+    setVoices({ consent: true, voices: { Captian: VOICE } }); r = await run('check.mjs', ['game'], env); assert.equal(r.status, 1); assert.match(r.stderr, /"Captian", which has no lines/);
     r = await run('voices.mjs', ['gruff'], env); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, new RegExp('Gruff Commander\\s+' + VOICE)); assert.ok(!r.stdout.includes('Soft Narrator'));
   } finally { server.close(); eleven.close(); }
 });

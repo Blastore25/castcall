@@ -41,8 +41,8 @@ or a character needs a voice nobody in the cast has. Explain it in one or two se
    "voice_change": { "consent": true, "voices": { "Gate Guard": "<voice id>", "Old Sailor": "<voice id>" } }
    ```
 
-   Then run `node tools/check.mjs my-game`: it checks the shape of this block. It does not check that a name in
-   `voices` is a character of the script, so compare the spelling yourself.
+   Then run `node tools/check.mjs my-game`: it reports a wrong shape and any name in `voices` that is not a character
+   of the script.
 5. **Count, ask, then run.** `node tools/process.mjs my-game --no-convert` sends nothing and prints a line such as
    `2 lines waiting for a voice change (...)` among its output. Tell the user that number, and after their yes run
    `node tools/process.mjs my-game` (or `sync.mjs`). It prints `Changing the voice of N lines with ElevenLabs` with
