@@ -10,6 +10,8 @@ const mem = (k, v) => { try { if (v === undefined) return localStorage.getItem(k
 // taken out of the address bar at once. The part after # is never sent to a server.
 new URLSearchParams(location.hash.slice(1)).forEach((v, k) => { if (k === 'code' || k === 'admin') mem(k, v); });
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+// a link pasted into a tab that already shows the recorder only changes the part after #, which loads nothing: load the page again so the link is taken in
+addEventListener('hashchange', () => { if (/(^#|&)(code|admin)=/.test(location.hash)) location.reload(); });
 const slug = s => s.trim().replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
 const nice = n => n.replaceAll('_', ' ');
 const who = () => $('who').value === '+' ? '' : $('who').value;
